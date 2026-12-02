@@ -143,7 +143,7 @@ export function providerFailureCode(status: number): string {
 export function readBriefingJson(texts: string[]): unknown {
   const asObject = (text: string): unknown => {
     const trimmed = text.trim();
-    const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1];
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1];
     const first = trimmed.indexOf("{");
     const last = trimmed.lastIndexOf("}");
     for (const attempt of [

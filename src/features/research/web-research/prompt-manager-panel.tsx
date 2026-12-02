@@ -12,7 +12,6 @@ import {
   Play,
   PlayCircle,
   Plus,
-  Sparkles,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -133,28 +132,6 @@ export function PromptManagerPanel({
     }
   }
 
-  async function handleLoadPresets() {
-    setBusy("presets");
-    setError(null);
-    setNotice(null);
-    try {
-      const data = (await postResearch(clientId, "seed_grokbot_presets", {})) as {
-        created: number;
-        skipped: number;
-      };
-      setNotice(
-        data.created > 0
-          ? `Loaded ${data.created} Grokbot research prompt${data.created === 1 ? "" : "s"}${data.skipped ? ` (${data.skipped} already present)` : ""}.`
-          : "All 4 Grokbot research prompts are already loaded.",
-      );
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load Grokbot presets.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function handleToggle(item: ResearchPromptRecord) {
     setBusy(`toggle:${item.id}`);
     setError(null);
@@ -228,16 +205,6 @@ export function PromptManagerPanel({
           </div>
           {canManage && !tableUnavailable ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!!busy}
-                onClick={handleLoadPresets}
-              >
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                {busy === "presets" ? "Loading…" : "Load 4 Grokbot prompts"}
-              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -492,9 +459,8 @@ export function PromptManagerPanel({
           </div>
         ) : !tableUnavailable ? (
           <p className="text-small text-muted-foreground">
-            No named prompts saved yet. Click <strong>Load 4 Grokbot prompts</strong> to seed
-            Performance Marketing, GoHighLevel, Local Marketing, and Applied AI, or create a
-            custom prompt.
+            No research prompts saved yet. Click <strong>New prompt</strong> to create your
+            first research scope.
           </p>
         ) : null}
       </CardContent>

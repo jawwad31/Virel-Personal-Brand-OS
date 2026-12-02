@@ -10,6 +10,7 @@ Match the CTA directly to the post's **Goal**.
 4. **Match CTA to content** — frameworks = save, opinions = comment/debate, personal brand = follow, lead magnet = comment gate / DM.
 5. **Saves are weighted 5×** and **meaningful comments (>15 words) are weighted 4×** — design closes that earn saves or real replies.
 6. **External links kill reach by 40–60%** — never paste external URLs in the post body; reference `"link in comments"` instead when driving off-platform.
+7. **No orphaned `👇` emojis** — only use `👇` when explicitly directing readers to the comments section (`comment_prompt`, `comment_gate`, `link_in_comments`, `continuation_tease`). Never end a standalone `save_prompt` or `follow_prompt` with `👇`.
 <!-- /playbook-section -->
 
 <!-- playbook-section:selection -->

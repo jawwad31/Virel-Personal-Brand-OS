@@ -160,14 +160,14 @@ export async function callStructured<T>(
     strict: true,
     schema: strictJsonSchema(args.schema),
   };
-  const read = (texts: string[]): T | null => {
+  const read = (texts: string[], envelope: Envelope): T | null => {
     const parsed = args.schema.safeParse(readBriefingJson(texts));
     if (parsed.success) return parsed.data;
     // Shape only: which fields failed, never their content.
     console.error(
       `[web-research] ${args.stage} step: answer did not fit (${
         readBriefingJson(texts) === undefined
-          ? "no JSON object found"
+          ? `no JSON object found; status=${envelope.status ?? "unknown"} output_tokens=${envelope.usage?.output_tokens ?? "unknown"}`
           : parsed.error.issues
               .slice(0, 5)
               .map((issue) => `${issue.path.join(".") || "(root)"} ${issue.code}`)
@@ -189,9 +189,15 @@ export async function callStructured<T>(
   );
   if (!first.ok) return first;
   const texts = messageTexts(first.envelope);
-  const direct = read(texts);
+  const direct = read(texts, first.envelope);
   if (direct) return { ok: true, data: direct };
-  if (limits.usage.repairs >= limits.budget.maxRepairs || !texts.join("").trim())
+  // Always reserve one repair pass for the final synthesize step so verified evidence is not discarded
+  // if earlier extract batches already used the run's repair allowance.
+  const canRepair =
+    args.stage === "synthesize"
+      ? true
+      : limits.usage.repairs < limits.budget.maxRepairs;
+  if (!canRepair || !texts.join("").trim())
     return { ok: false, code: "INVALID_RESPONSE" };
   limits.usage.repairs++;
   const repaired = await post(
@@ -206,6 +212,6 @@ export async function callStructured<T>(
     args.timeoutMs,
   );
   if (!repaired.ok) return repaired;
-  const converted = read(messageTexts(repaired.envelope));
+  const converted = read(messageTexts(repaired.envelope), repaired.envelope);
   return converted ? { ok: true, data: converted } : { ok: false, code: "INVALID_RESPONSE" };
 }

@@ -51,10 +51,12 @@ Always respect the workspace's `founder_voice_sample`, `founder_voice_examples` 
 ### DON'T:
 
 - Use corporate jargon ("leverage synergies", "thought leadership").
+- Write robotic legal or epistemic disclaimers inside post copy (e.g. *"this is a proposed practice, not a proven playbook"*, *"none of this is a measured result"*). Frame opinions and proposed frameworks naturally (*"Here's the check I'd run"*, *"Here's how I'd structure it"*).
+- Repeat a third-party author's or publication's name multiple times across a post — credit the source **once** cleanly near the start, then own the takeaway in your practitioner voice.
 - Write in stiff third person or newsletter/release-note documentation prose.
 - Use empty flowery hype ("amazing", "revolutionary", "game-changing").
 - Oversell — let specifics and real operating details do the talking.
-- Put emojis on every line (use sparingly: `1️⃣` `2️⃣` `3️⃣` for major sections, `👇` for CTAs).
+- Put emojis on every line (use sparingly: `1️⃣` `2️⃣` `3️⃣` for major sections; use `👇` ONLY when directing readers into the comments, never on a standalone Save or Follow CTA).
 - Invent numbers, client results, revenue figures, or lived experiments not present in the supplied source or Approved Evidence.
 - Expose internal planning labels, JSON keys, or workflow metadata in public copy.
 

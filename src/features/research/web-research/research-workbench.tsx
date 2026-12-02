@@ -28,6 +28,7 @@ import {
   type OpportunityActionStatus,
   type ResearchSettings,
 } from "./contracts";
+import { formatUtcDateTime } from "@/lib/format/date";
 import { failureReason } from "./failure-reason";
 
 async function send(clientId: string, action: string, input: unknown) {
@@ -76,7 +77,7 @@ function EvidenceLink({
       </p>
       {fetchedAt ? (
         <p className="text-caption text-muted-foreground">
-          Fetched: {new Date(fetchedAt).toLocaleString()}
+          Fetched: {formatUtcDateTime(fetchedAt)}
         </p>
       ) : null}
       {source.excerpt ? (
@@ -221,10 +222,10 @@ export function ResearchWorkbench({
     runKey.current = null;
     setMessage(outcomes[result.outcome] ?? "Research saved.");
   }
-  // The one primary action on this page: runs the saved revision only. Unsaved
-  // edits must be saved first (Save and run in the prompt card).
+  // When the Multi-Prompt Manager is active, its Run / Run consolidated controls replace
+  // the legacy single-prompt Run button in the page header.
   const runNowAction =
-    canManage && saved && !openBriefing ? (
+    promptsSlot ? undefined : canManage && saved && !openBriefing ? (
       <Button
         variant="brand"
         disabled={!!busy || active || dirty || !saved.revision}
@@ -271,7 +272,7 @@ export function ResearchWorkbench({
         </p>
       ) : null}
       {!openBriefing ? promptsSlot : null}
-      {!openBriefing && canManage && saved ? (
+      {!openBriefing && !promptsSlot && canManage && saved ? (
         <Card>
           <CardHeader>
             <CardTitle>Saved research prompt</CardTitle>
@@ -421,7 +422,7 @@ export function ResearchWorkbench({
           <CardHeader>
             <CardTitle>{outcomes[openBriefing.outcome]}</CardTitle>
             <p className="text-caption text-muted-foreground">
-              {new Date(openBriefing.created_at).toLocaleString()} · Prompt
+              {formatUtcDateTime(openBriefing.created_at)} · Prompt
               version {openBriefing.revision} ·{" "}
               {openBriefing.candidate_count} candidate sources
             </p>
@@ -904,7 +905,7 @@ export function ResearchWorkbench({
           ) : (
             <div className="divide-y divide-border-subtle overflow-hidden rounded-card border border-border-subtle bg-white">
               {briefings.map((briefing) => {
-                const createdAt = new Date(briefing.created_at).toLocaleString();
+                const createdAt = formatUtcDateTime(briefing.created_at);
                 return (
                   <div
                     key={briefing.id}

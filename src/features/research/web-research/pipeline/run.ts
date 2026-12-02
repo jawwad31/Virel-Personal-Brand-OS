@@ -400,7 +400,7 @@ async function runStages(
           to: toIso,
           pages: batch.map(([id, page]) => ({ id, url: page.url, title: page.title, text: page.text })),
         },
-        maxOutputTokens: 4_000,
+        maxOutputTokens: 6_000,
         timeoutMs: 70_000,
       }),
     );
@@ -600,7 +600,7 @@ async function runStages(
         limitations: item.limitations,
       })),
     },
-    maxOutputTokens: budget.maxOutputTokens,
+    maxOutputTokens: Math.max(budget.maxOutputTokens, 10_000),
     timeoutMs: budget.timeoutMs,
   });
   if (!written.ok) {
