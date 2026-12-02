@@ -1,6 +1,26 @@
 # Current handoff
 
-Updated: 2026-10-10
+Updated: 2026-12-03
+
+- Active editor: Antigravity (Gemini), implementing the approved 5-slice ColdIQ + Grokbot Research OS upgrade on `main`.
+- **Slices 1–4 implemented, verified locally, and committed on `main` (not yet pushed to remote; 3 additive SQL migrations pending manual application in Supabase SQL Editor); Slice 5 deferred per Jawad:**
+  1. **Slice 1 (`faeb138`) — ColdIQ LinkedIn Editorial Methodology:** Replaced Virel's custom post planning/writing/QA playbooks with cleaned ColdIQ playbooks (`resources/coldiq/` + `.agents/skills/{planning,content,review}/SKILL.md`), ColdIQ 4 Goals + editable Content Pillars + Engagement Tiers, Templates A–E (including Template D Comment-Gated Lead Magnet; removed 1-per-batch & 1-in-5 comment-gate caps), 8 Hook Formulas + 2–3 hook options per draft, 5 core + 2 reference Body Frameworks, ColdIQ voice/formatting/CTAs, ColdIQ 13-item Pre-Publish Checklist editorial QA (craft only, no duplicate fact-checking), tuned deterministic checks, Scheduling/Golden Hour plan, and ready-to-paste detailed Graphic Design Brief Prompt (banning repetitive heading → text → pointers → footer box cards). Existing Newsletter skills untouched.
+  2. **Slice 2 (`b3f3f61`) — Visual Reference Library:** Added `supabase/migrations/20261203010000_visual_reference_library.sql` (`public.visual_references` + RLS + private `visual-references` storage bucket), magic-byte PNG/JPEG/WebP upload & one-time OpenRouter vision style-card extraction (`src/features/visual-references/`), `/api/client/[client_id]/visual-references`, **Visual references** tab in Settings, and automatic injection of active Visual Style Cards into Content Agent Step 7.
+  3. **Slice 3 (`577053e`) — Grokbot Research Core:** Added `supabase/migrations/20261203020000_grokbot_research_core.sql` (`public.research_prompts`, additive columns on `public.research_findings`, append-only `public.research_finding_feedback`), 4 Grokbot rev3 prompt presets (`grokbot-presets.ts`), multi-prompt CRUD + single-prompt or Consolidated Deduplicated Briefing runs, 3 Research Lenses (`change`, `implementation`, `strategic`) + lens-balance run note, deterministic true provenance (`collector`, `web_monitored`, `web_other`), verification verdicts, persistent rejected-finding suppression, and 6 interactive opportunity actions (`relevant`, `reject`, `save`, `investigate`, `calendar_candidate`, `produce_now`) with single & batch submit in `ResearchWorkbench`.
+  4. **Slice 4 (`c58921a`) — Channel 3 Curated Source Monitoring:** Added `supabase/migrations/20261203030000_curated_source_monitoring.sql` (additive columns on `public.rss_sources`: `source_kind`, `category_tier`, `priority`, `check_method`, `content_sha256`, `last_text_snapshot`, `last_changed_at`, `consecutive_failures`), safe HTML visible-text SHA-256 change detector (`page-digest.ts`) reusing `fetchPublicText`, failure counting without ever treating errors as no change, default-paused new sources (`active = false`), and one-click import of the 20 verified Category A/B/C Grokbot sources (`curated-presets.ts`). Channel 2 (X social) intentionally skipped until an `XAI_API_KEY` decision is confirmed.
+  5. **Slice 5 — Deferred:** Rolling Weekly Calendar view deferred per Jawad. Verified that Virel's existing Monthly Calendar (`20261011172150_dated_calendar_entries.sql`, `add-to-calendar-dialog.tsx`, `calendar-view.tsx`) already supports unlimited multiple posts/slots per day (including reactive posts) with same-day confirmation (`p_allow_same_day = true`).
+- **Pending manual steps before production use:**
+  - Apply the 3 additive SQL migrations in Supabase SQL Editor in timestamp order:
+    1. `supabase/migrations/20261203010000_visual_reference_library.sql`
+    2. `supabase/migrations/20261203020000_grokbot_research_core.sql`
+    3. `supabase/migrations/20261203030000_curated_source_monitoring.sql`
+  - Push `main` to `origin` when Jawad approves.
+  - Fix local `.env.local` duplicate empty-string lines (lines 37–132 overwrite real Supabase/OpenRouter keys from lines 5–8) when running locally.
+  - Run manual browser checks across Post Review, Settings → Visual references, Research → Prompts & Findings, Research → RSS/Curated Sources, and Calendar → multi-post-per-day scheduling.
+
+---
+
+## Previous handoff history (2026-10-10 to 2026-10-13)
 
 - Active editor: Claude Code (Antigravity), completing the cumulative uncommitted Content Bank direct Create post and Add to Calendar slices (originally written by Codex) with the review corrections and the atomic plan-revision check. Only one tool edits this checkout. Earlier acceptance/release history is preserved below.
 - Phase: **Content Bank direct Create post and Add to Calendar are released (code `f025790`, migration applied and registered, Railway web/worker success), with ALL manual acceptance deferred by Jawad to the end of the project. P02/P04/P05/P10 are not complete; every earlier P00-P10 manual gate remains pending.** Account research schedules remain disabled until deliberately saved/enabled. Database recovery remains unverified. P05/P06/P07 retain their unresolved gates; Calendar batch drafting remains off.
