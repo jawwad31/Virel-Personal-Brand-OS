@@ -38,6 +38,8 @@ import {
   getResearchSettings,
   getWebBriefings,
 } from "@/features/research/web-research/queries";
+import { listResearchPrompts } from "@/features/research/web-research/prompts-service";
+import { PromptManagerPanel } from "@/features/research/web-research/prompt-manager-panel";
 import { ResearchWorkbench } from "@/features/research/web-research/research-workbench";
 import { getAutomationView } from "@/features/research/automation/service";
 import { AutomationPanel } from "@/features/research/automation/automation-panel";
@@ -125,6 +127,7 @@ export default async function ResearchPage({
             canContributeResearch(user.id, clientId),
           ]),
           getAutomationView(clientId, canManage),
+          listResearchPrompts(clientId),
         ])
       : null;
 
@@ -163,6 +166,16 @@ export default async function ResearchPage({
       deployment setup.
     </p>
   ) : null;
+  const promptsRes = webResult?.[4] ?? null;
+  const promptsSlot =
+    promptsRes?.status === "fulfilled" && promptsRes.value.ok ? (
+      <PromptManagerPanel
+        clientId={clientId}
+        initialPrompts={promptsRes.value.prompts}
+        canManage={canManage}
+        tableUnavailable={promptsRes.value.tableUnavailable}
+      />
+    ) : null;
   // The imported article links that web research may also read. Always visible to admins.
   const sourcesSlot = automationView?.canManage ? (
     <AutomationPanel
@@ -225,6 +238,7 @@ export default async function ResearchPage({
                 )}
                 providerConfigured={!!getLlmConfig("webResearch")}
                 openBriefingId={briefingParam}
+                promptsSlot={promptsSlot}
                 scheduleSlot={scheduleSlot}
                 sourcesSlot={sourcesSlot}
                 tabsSlot={tabsStrip}

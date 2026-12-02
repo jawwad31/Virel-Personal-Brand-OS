@@ -109,17 +109,30 @@ export async function getWebBriefings(
   // "saved" state; saving again is still safe because the database keeps one
   // live entry per finding.
   const savedEntries = new Map<string, string>();
+  const actionStatuses = new Map<string, string>();
   const findingIds = (findings.data ?? []).map((f) => f.id);
   if (findingIds.length > 0) {
-    const saved = await db
-      .from("founder_experiences")
-      .select("id,source_research_finding_id")
-      .eq("client_id", clientId)
-      .in("source_research_finding_id", findingIds)
-      .is("deleted_at", null);
+    const [saved, metaRows] = await Promise.all([
+      db
+        .from("founder_experiences")
+        .select("id,source_research_finding_id")
+        .eq("client_id", clientId)
+        .in("source_research_finding_id", findingIds)
+        .is("deleted_at", null),
+      db
+        .from("research_findings")
+        .select("id,action_status")
+        .eq("client_id", clientId)
+        .in("id", findingIds),
+    ]);
     for (const entry of saved.data ?? []) {
       if (entry.source_research_finding_id)
         savedEntries.set(entry.source_research_finding_id, entry.id);
+    }
+    if (!metaRows.error) {
+      for (const row of (metaRows.data ?? []) as Array<{ id: string; action_status?: string | null }>) {
+        if (row.action_status) actionStatuses.set(row.id, row.action_status);
+      }
     }
   }
   return data.map((row) => ({
@@ -145,6 +158,12 @@ export async function getWebBriefings(
                 id: f.id,
                 fingerprint: f.fingerprint,
                 approval_status: f.approval_status,
+                action_status: (actionStatuses.get(f.id) ??
+                  (f.approval_status === "archived"
+                    ? "rejected"
+                    : savedEntries.has(f.id)
+                      ? "saved"
+                      : "pending")) as import("./contracts").OpportunityActionStatus,
                 content_idea_id: f.content_idea_id,
                 content_bank_entry_id: savedEntries.get(f.id) ?? null,
               },

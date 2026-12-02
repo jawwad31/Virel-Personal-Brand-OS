@@ -479,6 +479,23 @@ async function runStages(
   const base = baseResult();
   base.toolCalls = searches;
   base.coverageGaps = gaps;
+  const monitoredHostSet = new Set(
+    (input.monitoredHosts ?? []).map((h) => h.toLowerCase().replace(/^www\./, "")),
+  );
+  const rejectedKeySet = new Set(
+    (input.rejectedDevelopments ?? []).map((item) =>
+      item.developmentKey
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
+        .trim(),
+    ),
+  );
+  const rejectedFingerprintSet = new Set(
+    (input.rejectedDevelopments ?? [])
+      .map((item) => item.fingerprint)
+      .filter((fp): fp is string => typeof fp === "string" && fp.length > 0),
+  );
   const finish = (text: string) => {
     const finished = finishBriefing({
       result: base,
@@ -491,11 +508,46 @@ async function runStages(
     // Repeated coverage with no new fact is left out; the count is said in the summary.
     const repeated = finished.findings.filter((f) => f.novelty === "repeated").length;
     finished.findings = finished.findings.filter((f) => f.novelty !== "repeated");
+
+    // Never resurface a previously rejected development as new.
+    let suppressedRejected = 0;
+    if (rejectedKeySet.size > 0 || rejectedFingerprintSet.size > 0) {
+      finished.findings = finished.findings.filter((f) => {
+        const normKey = f.developmentKey
+          .normalize("NFKC")
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
+          .trim();
+        if (rejectedKeySet.has(normKey) || rejectedFingerprintSet.has(f.fingerprint)) {
+          suppressedRejected++;
+          return false;
+        }
+        return true;
+      });
+    }
+
+    // Lens balance note (Grokbot quality rule: disclose if run is mostly Change intelligence).
+    let lensBalanceNote = "";
+    if (finished.findings.length >= 2) {
+      const counts = { change: 0, implementation: 0, strategic: 0 };
+      for (const f of finished.findings) {
+        const lens = f.primaryLens ?? (f.category === "confirmed_change" ? "change" : "strategic");
+        counts[lens]++;
+      }
+      if (counts.change / finished.findings.length > 0.75) {
+        lensBalanceNote = `Lens mix: ${counts.change} change, ${counts.implementation} implementation, ${counts.strategic} strategic (mostly change intelligence).`;
+      }
+    }
+
     const parts = [
       finished.summary,
       repeated
         ? `${repeated} item${repeated === 1 ? "" : "s"} already reported in earlier briefings ${repeated === 1 ? "was" : "were"} left out.`
         : "",
+      suppressedRejected
+        ? `${suppressedRejected} previously rejected item${suppressedRejected === 1 ? "" : "s"} suppressed.`
+        : "",
+      lensBalanceNote,
       `Topics searched: ${laneReport}.`,
     ].filter(Boolean);
     finished.summary = parts.join(" ").slice(0, 2000);
@@ -528,6 +580,10 @@ async function runStages(
         id: p.id,
         developmentKey: p.developmentKey,
         whatChanged: p.whatChanged.slice(0, 600),
+      })),
+      rejectedDevelopments: (input.rejectedDevelopments ?? []).slice(0, 40).map((r) => ({
+        developmentKey: r.developmentKey,
+        title: r.title ?? null,
       })),
       topicsSearched: lanes.map((lane, index) => ({ name: lane.name, status: laneState[index] })),
       evidence: evidence.map((item) => ({
@@ -585,6 +641,26 @@ async function runStages(
         excerpt: first((item) => item.excerpt) ?? undefined,
       };
     });
+    // True provenance is computed deterministically from discovery origin & monitored hosts, never from LLM guesses.
+    const citedOrigins = sources.flatMap((s) => [...(origins.get(s.url) ?? [])]);
+    const hasCollectorOrigin = citedOrigins.includes("rss");
+    const hasMonitoredHost = sources.some((s) => monitoredHostSet.has(host(s.url).toLowerCase()));
+    const provenance: "collector" | "web_monitored" | "web_other" = hasCollectorOrigin
+      ? "collector"
+      : hasMonitoredHost
+        ? "web_monitored"
+        : "web_other";
+
+    const primaryLens =
+      finding.primaryLens ??
+      (finding.category === "confirmed_change" ? "change" : "strategic");
+    const secondaryLenses = (finding.secondaryLenses ?? []).filter(
+      (lens) => lens !== primaryLens,
+    );
+    const hasPrimarySource = sources.some((s) => s.sourceKind === "primary");
+    const verificationVerdict =
+      finding.verificationVerdict ?? (hasPrimarySource ? "supported" : "qualified");
+
     return [
       {
         developmentKey: finding.developmentKey,
@@ -596,6 +672,11 @@ async function runStages(
         previousState: finding.previousState ?? firstOf(cited, "previousState"),
         audience: finding.audience ?? firstOf(cited, "audience"),
         limitations: finding.limitations ?? firstOf(cited, "limitations"),
+        primaryLens,
+        ...(secondaryLenses.length > 0 ? { secondaryLenses } : {}),
+        provenance,
+        verificationVerdict,
+        ...(input.promptKey ? { promptKey: input.promptKey } : {}),
         category: finding.category,
         confidence: finding.confidence,
         consequence: Math.min(5, Math.max(1, Math.round(finding.consequence) || 1)),

@@ -19,6 +19,7 @@ import {
 } from "../research-runs/run-guard";
 import {
   researchBudget,
+  runNamedPromptsSchema,
   runRequestSchema,
   saveSettingsSchema,
   storedFindingSchema,
@@ -26,8 +27,15 @@ import {
   type ResearchSettings,
 } from "./contracts";
 import { findingToEntryFields } from "./finding-entry";
-import { getPreviousFindings } from "./queries";
+import { getPreviousFindings, getResearchSettings } from "./queries";
 import { researchWeb } from "./pipeline/run";
+import {
+  buildConsolidatedPromptBody,
+  getMonitoredHosts,
+  getRejectedDevelopments,
+  listResearchPrompts,
+  syncFindingMetadata,
+} from "./prompts-service";
 import { automationEnabled } from "../automation/contracts";
 import { loadResearchSources } from "../automation/executor";
 
@@ -153,9 +161,13 @@ export async function runWebResearch(
         };
         // The DB captures optional profile context only when the saved toggle is on.
         const admin = createAdminClient();
-        const context = automationEnabled()
-          ? await loadResearchSources(admin, clientId, user.id, prepared.id)
-          : { sources: [], omitted: 0 };
+        const [context, monitoredHosts, rejectedDevelopments] = await Promise.all([
+          automationEnabled()
+            ? loadResearchSources(admin, clientId, user.id, prepared.id)
+            : Promise.resolve({ sources: [], omitted: 0 }),
+          getMonitoredHosts(admin, clientId),
+          getRejectedDevelopments(admin, clientId),
+        ]);
         const sources = context.sources;
         const result = await researchWeb({
           clientId,
@@ -163,6 +175,8 @@ export async function runWebResearch(
           settings,
           profile: prepared.profile,
           previous,
+          monitoredHosts,
+          rejectedDevelopments,
           sources,
         });
         if (context.omitted) {
@@ -190,6 +204,7 @@ export async function runWebResearch(
           problem = finished?.code ?? "UNKNOWN_ERROR";
           throw new Error("COMMIT_FAILED");
         }
+        await syncFindingMetadata(admin, clientId, prepared.id, result.findings);
         return { id: prepared.id as string, ...result };
       },
       (result) => ({
@@ -220,6 +235,80 @@ export async function runWebResearch(
   } catch {
     return failure();
   }
+}
+
+/**
+ * Runs either a single named prompt OR a consolidated deduplicated briefing across
+ * all enabled prompts in `research_prompts`. Snapshots the executed prompt into
+ * `research_prompt_versions` so every run keeps full immutable audit provenance.
+ */
+export async function runNamedResearchPrompts(
+  clientId: string,
+  input: unknown,
+): Promise<Result<{ id: string; outcome: ResearchOutcome | "running" }>> {
+  const parsed = runNamedPromptsSchema.safeParse(input);
+  if (!parsed.success) return failure("VALIDATION_ERROR");
+  const user = await authorize(clientId);
+  if (!user) return failure("FORBIDDEN");
+
+  const list = await listResearchPrompts(clientId);
+  if (!list.ok) return { ok: false, code: list.code, message: list.message };
+
+  let runPromptBody: string;
+  let runLookbackDays: number;
+  let runUseProfile: boolean;
+  let promptKey: string;
+
+  if (parsed.data.mode === "single") {
+    const selected = list.prompts.find((p) => p.id === parsed.data.promptId);
+    if (!selected) {
+      return { ok: false, code: "NOT_FOUND", message: "Selected research prompt was not found." };
+    }
+    runPromptBody = selected.body;
+    runLookbackDays = selected.lookbackDays;
+    runUseProfile = selected.useProfileContext;
+    promptKey = selected.promptKey;
+  } else {
+    const enabled = list.prompts.filter((p) => p.enabled);
+    if (enabled.length === 0) {
+      return {
+        ok: false,
+        code: "VALIDATION_ERROR",
+        message: "Enable at least one research prompt before running a consolidated briefing.",
+      };
+    }
+    const consolidated = buildConsolidatedPromptBody(enabled);
+    runPromptBody = consolidated.body;
+    runLookbackDays = consolidated.lookbackDays;
+    runUseProfile = consolidated.useProfileContext;
+    promptKey = "consolidated";
+  }
+
+  const currentSettings = await getResearchSettings(clientId);
+  if (!currentSettings) return failure("FORBIDDEN");
+
+  const saved = await saveWebResearchSettings(clientId, {
+    prompt: runPromptBody,
+    lookbackDays: runLookbackDays,
+    useProfileContext: runUseProfile,
+    expectedRevision: currentSettings.revision,
+  });
+  if (!saved.ok) return saved;
+
+  const res = await runWebResearch(clientId, {
+    expectedRevision: saved.data.revision,
+    requestKey: parsed.data.requestKey,
+  });
+  if (res.ok && promptKey) {
+    const admin = createAdminClient();
+    await admin
+      .from("research_findings")
+      .update({ prompt_key: promptKey })
+      .eq("client_id", clientId)
+      .eq("briefing_id", res.data.id)
+      .is("prompt_key", null);
+  }
+  return res;
 }
 
 export async function reviewWebFinding(

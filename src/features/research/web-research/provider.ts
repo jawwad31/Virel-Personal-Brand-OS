@@ -23,6 +23,16 @@ export type SearchInput = {
   settings: ResearchSettings;
   profile: Record<string, unknown> | null;
   previous: Previous[];
+  /** Optional prompt key when running via multi-prompt manager. */
+  promptKey?: string;
+  /** Hostnames of active curated sources (Channel 3) to assign true provenance (web_monitored vs web_other). */
+  monitoredHosts?: string[];
+  /** Previously rejected developments that must never be resurfaced as new. */
+  rejectedDevelopments?: Array<{
+    developmentKey: string;
+    title?: string;
+    fingerprint?: string;
+  }>;
   sources?: {
     id: string;
     url: string;
@@ -199,11 +209,32 @@ function softenFinding(item: unknown): unknown {
     ["previousState", 1000],
     ["audience", 600],
     ["limitations", 1200],
+    ["promptKey", 120],
   ] as const)
     finding[key] = clip(finding[key], max);
   // Optional text the model left empty or null is simply absent, not a reason to lose the finding.
-  for (const key of ["previousState", "audience", "limitations"] as const)
+  for (const key of [
+    "previousState",
+    "audience",
+    "limitations",
+    "promptKey",
+    "primaryLens",
+    "provenance",
+    "verificationVerdict",
+  ] as const)
     if (typeof finding[key] !== "string" || !finding[key]) delete finding[key];
+  if (Array.isArray(finding.secondaryLenses)) {
+    const valid = finding.secondaryLenses.filter(
+      (lens): lens is string =>
+        typeof lens === "string" &&
+        ["change", "implementation", "strategic"].includes(lens) &&
+        lens !== finding.primaryLens,
+    );
+    if (valid.length > 0) finding.secondaryLenses = [...new Set(valid)].slice(0, 2);
+    else delete finding.secondaryLenses;
+  } else {
+    delete finding.secondaryLenses;
+  }
   if (Array.isArray(finding.sources))
     finding.sources = finding.sources.map((source) => {
       const kept = onlyKeys(source, Object.keys(evidenceSchema.shape)) as Record<string, unknown>;

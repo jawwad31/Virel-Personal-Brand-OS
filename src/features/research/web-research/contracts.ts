@@ -110,6 +110,154 @@ export const evidenceSchema = z
     excerpt: z.string().max(700).optional(),
   })
   .strict();
+export const RESEARCH_LENSES = [
+  "change",
+  "implementation",
+  "strategic",
+] as const;
+export type ResearchLens = (typeof RESEARCH_LENSES)[number];
+
+export const RESEARCH_LENS_LABELS: Record<ResearchLens, string> = {
+  change: "Change intelligence",
+  implementation: "Implementation intelligence",
+  strategic: "Strategic intelligence",
+};
+
+export const RESEARCH_PROVENANCE = [
+  "collector",
+  "web_monitored",
+  "web_other",
+  "x",
+] as const;
+export type ResearchProvenance = (typeof RESEARCH_PROVENANCE)[number];
+
+export const RESEARCH_PROVENANCE_LABELS: Record<ResearchProvenance, string> = {
+  collector: "Collector",
+  web_monitored: "Web (monitored publication)",
+  web_other: "Web (other)",
+  x: "X social",
+};
+
+export const VERIFICATION_VERDICTS = [
+  "supported",
+  "qualified",
+  "unsupported",
+  "contradicted",
+  "inaccessible",
+] as const;
+export type VerificationVerdict = (typeof VERIFICATION_VERDICTS)[number];
+
+export const VERIFICATION_VERDICT_LABELS: Record<VerificationVerdict, string> = {
+  supported: "Verified (supported)",
+  qualified: "Qualified",
+  unsupported: "Unsupported",
+  contradicted: "Contradicted",
+  inaccessible: "Original inaccessible",
+};
+
+export const OPPORTUNITY_ACTIONS = [
+  "relevant",
+  "reject",
+  "save",
+  "investigate",
+  "calendar_candidate",
+  "produce_now",
+] as const;
+export type OpportunityAction = (typeof OPPORTUNITY_ACTIONS)[number];
+
+export const OPPORTUNITY_ACTION_STATUSES = [
+  "pending",
+  "relevant",
+  "rejected",
+  "saved",
+  "investigate",
+  "calendar_candidate",
+  "produce_now",
+] as const;
+export type OpportunityActionStatus =
+  (typeof OPPORTUNITY_ACTION_STATUSES)[number];
+
+export const OPPORTUNITY_ACTION_LABELS: Record<OpportunityAction, string> = {
+  relevant: "Relevant",
+  reject: "Reject",
+  save: "Save",
+  investigate: "Investigate further",
+  calendar_candidate: "Calendar consideration",
+  produce_now: "Produce now",
+};
+
+export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityActionStatus, string> = {
+  pending: "Pending review",
+  relevant: "Marked relevant",
+  rejected: "Rejected (suppressed)",
+  saved: "Saved to Content Bank",
+  investigate: "Investigate further",
+  calendar_candidate: "Calendar consideration",
+  produce_now: "Produce now",
+};
+
+export const COLLECTOR_CATEGORY_TIERS = ["A", "B", "C"] as const;
+export type CollectorCategoryTier = (typeof COLLECTOR_CATEGORY_TIERS)[number];
+
+export const researchPromptInputSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    promptKey: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9][a-z0-9_-]{1,79}$/, "Use lowercase letters, numbers, dashes, or underscores."),
+    title: z.string().trim().min(2).max(160),
+    body: z.string().trim().min(10).max(12_000),
+    lookbackDays: z.number().int().min(1).max(30).default(7),
+    useProfileContext: z.boolean().default(false),
+    collectorCategories: z
+      .array(z.enum(COLLECTOR_CATEGORY_TIERS))
+      .min(1)
+      .max(3)
+      .default(["A", "B", "C"]),
+    enabled: z.boolean().default(true),
+  })
+  .strict();
+
+export type ResearchPromptRecord = {
+  id: string;
+  clientId: string;
+  promptKey: string;
+  title: string;
+  body: string;
+  lookbackDays: number;
+  useProfileContext: boolean;
+  collectorCategories: CollectorCategoryTier[];
+  enabled: boolean;
+  revision: number;
+  updatedAt: string;
+};
+
+export const opportunityActionItemSchema = z
+  .object({
+    findingId: z.string().uuid(),
+    action: z.enum(OPPORTUNITY_ACTIONS),
+    note: z.string().trim().max(1000).optional(),
+    idempotencyKey: z.string().trim().min(4).max(120).optional(),
+  })
+  .strict();
+
+export const opportunityActionsBatchSchema = z
+  .object({
+    items: z.array(opportunityActionItemSchema).min(1).max(25),
+  })
+  .strict();
+
+export const runNamedPromptsSchema = z
+  .object({
+    mode: z.enum(["single", "consolidated"]),
+    promptId: z.string().uuid().optional(),
+    requestKey: z.string().uuid(),
+  })
+  .strict();
+
 export const findingSchema = z
   .object({
     developmentKey: z.string().min(3).max(200),
@@ -124,6 +272,16 @@ export const findingSchema = z
     audience: z.string().max(600).optional(),
     /** What the sources do not show, or what is uncertain. */
     limitations: z.string().max(1200).optional(),
+    /** Primary research lens: change, implementation, or strategic. */
+    primaryLens: z.enum(RESEARCH_LENSES).optional(),
+    /** Optional secondary lenses. */
+    secondaryLenses: z.array(z.enum(RESEARCH_LENSES)).max(2).optional(),
+    /** True discovery provenance assigned deterministically by the pipeline. */
+    provenance: z.enum(RESEARCH_PROVENANCE).optional(),
+    /** Explicit claim verification verdict. */
+    verificationVerdict: z.enum(VERIFICATION_VERDICTS).optional(),
+    /** Prompt key that surfaced this finding, if run via multi-prompt manager. */
+    promptKey: z.string().max(120).optional(),
     category: z.enum(["confirmed_change", "trend_analysis"]),
     confidence: z.enum(["high", "medium", "low"]),
     consequence: z.number().int().min(1).max(5),
@@ -156,6 +314,7 @@ export type StoredFinding = Finding & {
   id: string;
   fingerprint: string;
   approval_status: "pending" | "approved" | "archived";
+  action_status?: OpportunityActionStatus;
   content_idea_id: string | null;
   /** The Content Bank trend reaction saved from this finding, once there is one. */
   content_bank_entry_id: string | null;

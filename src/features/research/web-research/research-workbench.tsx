@@ -14,11 +14,19 @@ import {
   AddToCalendarDialog,
   type CalendarEntryChoice,
 } from "@/features/calendar/add-to-calendar-dialog";
-import type {
-  BriefingView,
-  Candidate,
-  Evidence,
-  ResearchSettings,
+import {
+  OPPORTUNITY_ACTIONS,
+  OPPORTUNITY_ACTION_LABELS,
+  OPPORTUNITY_STATUS_LABELS,
+  RESEARCH_LENS_LABELS,
+  RESEARCH_PROVENANCE_LABELS,
+  VERIFICATION_VERDICT_LABELS,
+  type BriefingView,
+  type Candidate,
+  type Evidence,
+  type OpportunityAction,
+  type OpportunityActionStatus,
+  type ResearchSettings,
 } from "./contracts";
 import { failureReason } from "./failure-reason";
 
@@ -107,6 +115,7 @@ export function ResearchWorkbench({
   addToCalendarReason,
   providerConfigured,
   openBriefingId,
+  promptsSlot,
   scheduleSlot,
   sourcesSlot,
   tabsSlot,
@@ -127,8 +136,10 @@ export function ResearchWorkbench({
   addToCalendarReason?: string | null;
   providerConfigured: boolean;
   openBriefingId?: string;
+  /** Multi-prompt manager slot shown on the research workbench list. */
+  promptsSlot?: ReactNode;
   scheduleSlot?: ReactNode;
-  /** Imported article links that web research may read; plain section, not hidden. */
+  /** Imported article links that web research may also read; plain section, not hidden. */
   sourcesSlot?: ReactNode;
   /** The Web research / RSS feeds / Run history tab strip, shown under the header on the list. */
   tabsSlot?: ReactNode;
@@ -145,6 +156,12 @@ export function ResearchWorkbench({
   const [error, setError] = useState<string | null>(null);
   // Findings saved during this visit; the server list covers the rest after a refresh.
   const [savedNow, setSavedNow] = useState<Record<string, string>>({});
+  const [actionStatusNow, setActionStatusNow] = useState<
+    Record<string, OpportunityActionStatus>
+  >({});
+  const [queuedActions, setQueuedActions] = useState<
+    Record<string, OpportunityAction>
+  >({});
   const [calendarEntry, setCalendarEntry] = useState<CalendarEntryChoice | null>(
     null,
   );
@@ -253,6 +270,7 @@ export function ResearchWorkbench({
           until you choose it.
         </p>
       ) : null}
+      {!openBriefing ? promptsSlot : null}
       {!openBriefing && canManage && saved ? (
         <Card>
           <CardHeader>
@@ -438,7 +456,75 @@ export function ResearchWorkbench({
                 </ul>
               </div>
             ) : null}
-            {openBriefing.findings.map((finding, index) => (
+            {Object.keys(queuedActions).length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-link/30 bg-soft-white px-4 py-3">
+                <p className="text-small font-medium">
+                  {Object.keys(queuedActions).length} opportunity action
+                  {Object.keys(queuedActions).length === 1 ? "" : "s"} queued
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!!busy}
+                    onClick={() => setQueuedActions({})}
+                  >
+                    Clear selection
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="brand"
+                    disabled={!!busy}
+                    onClick={() =>
+                      perform("batch_actions", async () => {
+                        const items = Object.entries(queuedActions).map(
+                          ([findingId, action]) => ({
+                            findingId,
+                            action,
+                            idempotencyKey: `${findingId}:${action}:${Date.now()}`,
+                          }),
+                        );
+                        const data = (await send(
+                          clientId,
+                          "opportunity_actions",
+                          { items },
+                        )) as {
+                          processed: Array<{
+                            findingId: string;
+                            status: OpportunityActionStatus;
+                            entryId?: string | null;
+                          }>;
+                        };
+                        for (const p of data.processed) {
+                          setActionStatusNow((prev) => ({
+                            ...prev,
+                            [p.findingId]: p.status,
+                          }));
+                          if (p.entryId) {
+                            setSavedNow((prev) => ({
+                              ...prev,
+                              [p.findingId]: p.entryId!,
+                            }));
+                          }
+                        }
+                        setQueuedActions({});
+                        setMessage(
+                          `Applied ${data.processed.length} opportunity action${data.processed.length === 1 ? "" : "s"}.`,
+                        );
+                      })
+                    }
+                  >
+                    {busy === "batch_actions"
+                      ? "Applying…"
+                      : `Apply ${Object.keys(queuedActions).length} action${Object.keys(queuedActions).length === 1 ? "" : "s"}`}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {openBriefing.findings.map((finding, index) => {
+              const effectiveStatus =
+                actionStatusNow[finding.id] ?? finding.action_status ?? "pending";
+              return (
               <article
                 key={finding.id}
                 className="min-w-0 space-y-3 rounded-control border border-border-grey p-4"
@@ -447,11 +533,36 @@ export function ResearchWorkbench({
                   <div className="min-w-0 space-y-1">
                     <p className="text-caption text-muted-foreground">
                       Finding {index + 1}
+                      {finding.promptKey ? ` · ${finding.promptKey}` : ""}
                     </p>
                     <h3 className="min-w-0 break-words text-body font-medium">
                       {finding.title}
                     </h3>
                     <div className="flex flex-wrap gap-2 pt-1">
+                      {finding.primaryLens ? (
+                        <Badge variant="accent-purple">
+                          {RESEARCH_LENS_LABELS[finding.primaryLens]}
+                        </Badge>
+                      ) : null}
+                      {finding.provenance ? (
+                        <Badge variant="info">
+                          {RESEARCH_PROVENANCE_LABELS[finding.provenance]}
+                        </Badge>
+                      ) : null}
+                      {finding.verificationVerdict ? (
+                        <Badge
+                          variant={
+                            finding.verificationVerdict === "supported"
+                              ? "success"
+                              : finding.verificationVerdict === "contradicted" ||
+                                  finding.verificationVerdict === "unsupported"
+                                ? "danger"
+                                : "warning"
+                          }
+                        >
+                          {VERIFICATION_VERDICT_LABELS[finding.verificationVerdict]}
+                        </Badge>
+                      ) : null}
                       <Badge
                         variant={
                           finding.category === "confirmed_change" ? "success" : "neutral"
@@ -471,6 +582,20 @@ export function ResearchWorkbench({
                             ? "Already reported"
                             : "New"}
                       </Badge>
+                      {effectiveStatus !== "pending" ? (
+                        <Badge
+                          variant={
+                            effectiveStatus === "rejected"
+                              ? "danger"
+                              : effectiveStatus === "produce_now" ||
+                                  effectiveStatus === "calendar_candidate"
+                                ? "accent-orange"
+                                : "success"
+                          }
+                        >
+                          {OPPORTUNITY_STATUS_LABELS[effectiveStatus]}
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -591,7 +716,7 @@ export function ResearchWorkbench({
                   }
                   if (finding.approval_status === "archived") return null;
                   return (
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
@@ -633,6 +758,96 @@ export function ResearchWorkbench({
                           </Button>
                         ) : null}
                       </div>
+                      {canSave || canManage ? (
+                        <div className="space-y-1.5 border-t border-border-subtle pt-2.5">
+                          <p className="text-caption font-medium text-muted-foreground">
+                            Opportunity actions (click to apply now, or queue for batch)
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {OPPORTUNITY_ACTIONS.map((action) => {
+                              const queued = queuedActions[finding.id] === action;
+                              return (
+                                <Button
+                                  key={action}
+                                  type="button"
+                                  size="sm"
+                                  variant={queued ? "brand" : "outline"}
+                                  disabled={!!busy}
+                                  onClick={(e) => {
+                                    if (e.shiftKey) {
+                                      setQueuedActions((prev) => ({
+                                        ...prev,
+                                        [finding.id]: action,
+                                      }));
+                                      return;
+                                    }
+                                    perform(`op:${finding.id}:${action}`, async () => {
+                                      const data = (await send(
+                                        clientId,
+                                        "opportunity_actions",
+                                        {
+                                          items: [
+                                            {
+                                              findingId: finding.id,
+                                              action,
+                                              idempotencyKey: `${finding.id}:${action}:${Date.now()}`,
+                                            },
+                                          ],
+                                        },
+                                      )) as {
+                                        processed: Array<{
+                                          findingId: string;
+                                          status: OpportunityActionStatus;
+                                          entryId?: string | null;
+                                        }>;
+                                      };
+                                      const item = data.processed[0];
+                                      if (item) {
+                                        setActionStatusNow((prev) => ({
+                                          ...prev,
+                                          [finding.id]: item.status,
+                                        }));
+                                        if (item.entryId) {
+                                          setSavedNow((prev) => ({
+                                            ...prev,
+                                            [finding.id]: item.entryId!,
+                                          }));
+                                        }
+                                        setMessage(
+                                          `Recorded "${OPPORTUNITY_ACTION_LABELS[action]}" on finding ${index + 1}.`,
+                                        );
+                                      }
+                                    });
+                                  }}
+                                >
+                                  {OPPORTUNITY_ACTION_LABELS[action]}
+                                </Button>
+                              );
+                            })}
+                            <select
+                              aria-label={`Queue batch action for finding ${index + 1}`}
+                              value={queuedActions[finding.id] ?? ""}
+                              onChange={(e) => {
+                                const val = e.target.value as OpportunityAction | "";
+                                setQueuedActions((prev) => {
+                                  const next = { ...prev };
+                                  if (!val) delete next[finding.id];
+                                  else next[finding.id] = val;
+                                  return next;
+                                });
+                              }}
+                              className="h-8 rounded-control border border-border-grey bg-white px-2 text-caption"
+                            >
+                              <option value="">Queue for batch…</option>
+                              {OPPORTUNITY_ACTIONS.map((a) => (
+                                <option key={a} value={a}>
+                                  Batch: {OPPORTUNITY_ACTION_LABELS[a]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      ) : null}
                       {!canSave && saveReason ? (
                         <p className="text-caption text-muted-foreground">
                           {saveReason}
@@ -642,7 +857,8 @@ export function ResearchWorkbench({
                   );
                 })()}
               </article>
-            ))}
+              );
+            })}
             <details>
               <summary className="cursor-pointer text-small font-medium">
                 All discovered candidate sources ({openBriefing.candidates.length})

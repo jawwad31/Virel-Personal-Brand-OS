@@ -8,10 +8,17 @@ import { enforceRateLimit } from "@/lib/rate-limit/server";
 import {
   createResearchPosts,
   reviewWebFinding,
+  runNamedResearchPrompts,
   runWebResearch,
   saveFindingToContentBank,
   saveWebResearchSettings,
 } from "@/features/research/web-research/service";
+import {
+  recordOpportunityActions,
+  saveResearchPrompt,
+  seedGrokbotPromptPresets,
+  updateResearchPromptState,
+} from "@/features/research/web-research/prompts-service";
 
 export const maxDuration = 300;
 export async function POST(
@@ -44,6 +51,11 @@ export async function POST(
         "review",
         "create_posts",
         "save_to_content_bank",
+        "save_prompt",
+        "update_prompt_state",
+        "seed_grokbot_presets",
+        "run_prompts",
+        "opportunity_actions",
       ]),
       input: z.unknown(),
     })
@@ -65,7 +77,17 @@ export async function POST(
             ? await reviewWebFinding(clientId, input)
             : parsed.data.action === "save_to_content_bank"
               ? await saveFindingToContentBank(clientId, input)
-              : await createResearchPosts(clientId, input);
+              : parsed.data.action === "save_prompt"
+                ? await saveResearchPrompt(clientId, input)
+                : parsed.data.action === "update_prompt_state"
+                  ? await updateResearchPromptState(clientId, input)
+                  : parsed.data.action === "seed_grokbot_presets"
+                    ? await seedGrokbotPromptPresets(clientId)
+                    : parsed.data.action === "run_prompts"
+                      ? await runNamedResearchPrompts(clientId, input)
+                      : parsed.data.action === "opportunity_actions"
+                        ? await recordOpportunityActions(clientId, input)
+                        : await createResearchPosts(clientId, input);
     return result.ok
       ? apiSuccess(result.data)
       : apiFailure(

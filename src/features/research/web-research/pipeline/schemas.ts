@@ -57,6 +57,11 @@ export const synthesisSchema = z.object({
       previousState: z.string().nullable(),
       audience: z.string().nullable(),
       limitations: z.string().nullable(),
+      primaryLens: z.enum(["change", "implementation", "strategic"]).optional(),
+      secondaryLenses: z.array(z.enum(["change", "implementation", "strategic"])).optional(),
+      verificationVerdict: z
+        .enum(["supported", "qualified", "unsupported", "contradicted", "inaccessible"])
+        .optional(),
       category: z.enum(["confirmed_change", "trend_analysis"]),
       confidence: z.enum(["high", "medium", "low"]),
       consequence: z.number(),
