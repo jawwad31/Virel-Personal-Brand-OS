@@ -10,6 +10,13 @@ import {
   updateRssSourceAction,
   type RssSourceFormState,
 } from "./actions";
+import {
+  SOURCE_CATEGORY_TIERS,
+  SOURCE_CATEGORY_TIER_LABELS,
+  SOURCE_KINDS,
+  SOURCE_KIND_LABELS,
+  SOURCE_PRIORITIES,
+} from "./schemas";
 import type { RssSource } from "./queries";
 
 const initialState: RssSourceFormState = { error: null, success: null };
@@ -42,6 +49,9 @@ export function RssSourceForm({
   const feedUrlId = `${idPrefix}-feedUrl`;
   const categoryId = `${idPrefix}-category`;
   const recencyDaysId = `${idPrefix}-recencyDays`;
+  const sourceKindId = `${idPrefix}-sourceKind`;
+  const categoryTierId = `${idPrefix}-categoryTier`;
+  const priorityId = `${idPrefix}-priority`;
 
   useEffect(() => {
     if (state.success) {
@@ -85,9 +95,66 @@ export function RssSourceForm({
         />
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={sourceKindId} className="text-small font-medium">
+            Source kind
+          </label>
+          <select
+            id={sourceKindId}
+            name="sourceKind"
+            defaultValue={source?.sourceKind ?? "rss"}
+            className="h-[38px] rounded-control border border-border-grey bg-white px-2.5 text-small"
+          >
+            {SOURCE_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {SOURCE_KIND_LABELS[kind]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={categoryTierId} className="text-small font-medium">
+            Category tier
+          </label>
+          <select
+            id={categoryTierId}
+            name="categoryTier"
+            defaultValue={source?.categoryTier ?? ""}
+            className="h-[38px] rounded-control border border-border-grey bg-white px-2.5 text-small"
+          >
+            <option value="">Unspecified</option>
+            {SOURCE_CATEGORY_TIERS.map((tier) => (
+              <option key={tier} value={tier}>
+                {SOURCE_CATEGORY_TIER_LABELS[tier]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={priorityId} className="text-small font-medium">
+            Priority
+          </label>
+          <select
+            id={priorityId}
+            name="priority"
+            defaultValue={source?.priority ?? "standard"}
+            className="h-[38px] rounded-control border border-border-grey bg-white px-2.5 text-small"
+          >
+            {SOURCE_PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {p.charAt(0).toUpperCase() + p.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-1.5">
         <label htmlFor={categoryId} className="text-small font-medium">
-          Category
+          Category label
         </label>
         <Input
           id={categoryId}

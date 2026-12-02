@@ -45,14 +45,50 @@ export async function collectForClient(
 
   let query = admin
     .from("rss_sources")
-    .select("id, client_id, source_name, feed_url, recency_days", {
-      count: "exact",
-    })
+    .select(
+      "id, client_id, source_name, feed_url, recency_days, source_kind, check_method, content_sha256, last_text_snapshot, consecutive_failures",
+      { count: "exact" },
+    )
     .eq("client_id", clientId)
     .eq("active", true)
     .is("deleted_at", null);
   if (options.maxSources) query = query.order("id").limit(options.maxSources);
-  const { data: sources, error, count } = await query;
+  const extendedRes = await query;
+
+  type SourceRow = {
+    id: string;
+    client_id: string;
+    source_name: string;
+    feed_url: string;
+    recency_days: number;
+    source_kind?: "rss" | "atom" | "page";
+    check_method?: "feed_item_ids" | "sha256";
+    content_sha256?: string | null;
+    last_text_snapshot?: string | null;
+    consecutive_failures?: number;
+  };
+
+  let sources: SourceRow[] | null = extendedRes.data as SourceRow[] | null;
+  let error = extendedRes.error;
+  let count = extendedRes.count;
+
+  if (error && (error.code === "42703" || /column/i.test(error.message))) {
+    let fallbackQuery = admin
+      .from("rss_sources")
+      .select("id, client_id, source_name, feed_url, recency_days", {
+        count: "exact",
+      })
+      .eq("client_id", clientId)
+      .eq("active", true)
+      .is("deleted_at", null);
+    if (options.maxSources) {
+      fallbackQuery = fallbackQuery.order("id").limit(options.maxSources);
+    }
+    const fallbackRes = await fallbackQuery;
+    sources = fallbackRes.data as SourceRow[] | null;
+    error = fallbackRes.error;
+    count = fallbackRes.count;
+  }
 
   if (error || !sources) {
     summary.loadError = true;
@@ -71,6 +107,11 @@ export async function collectForClient(
       sourceName: source.source_name,
       feedUrl: source.feed_url,
       recencyDays: source.recency_days,
+      sourceKind: source.source_kind ?? "rss",
+      checkMethod: source.check_method ?? "feed_item_ids",
+      contentSha256: source.content_sha256 ?? null,
+      lastTextSnapshot: source.last_text_snapshot ?? null,
+      consecutiveFailures: source.consecutive_failures ?? 0,
     });
 
     summary.sourcesProcessed += 1;

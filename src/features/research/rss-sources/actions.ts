@@ -8,7 +8,13 @@ import { writeAuditLog } from "@/lib/audit/log";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
 
-import { RSS_SOURCE_COLUMNS, rssSourceFormSchema, toRssSourceRow } from "./schemas";
+import {
+  RSS_SOURCE_COLUMNS,
+  rssSourceFormSchema,
+  toExtendedRssSourceRow,
+  toRssSourceRow,
+} from "./schemas";
+import { CURATED_SOURCE_PRESETS } from "./curated-presets";
 
 export type RssSourceFormState = {
   error: string | null;
@@ -54,8 +60,11 @@ function parseRssSourceForm(formData: FormData) {
   return rssSourceFormSchema.safeParse({
     sourceName: formData.get("sourceName"),
     feedUrl: formData.get("feedUrl"),
-    category: formData.get("category"),
+    category: formData.get("category") ?? "",
     recencyDays: formData.get("recencyDays") ?? "30",
+    sourceKind: formData.get("sourceKind") ?? "rss",
+    categoryTier: formData.get("categoryTier") ?? "",
+    priority: formData.get("priority") ?? "standard",
   });
 }
 
@@ -81,15 +90,30 @@ export async function createRssSourceAction(
 
   const supabase = await createClient();
 
-  const { data, error } = await supabase
+  // New sources default to paused (active = false) until deliberately activated.
+  let insertRes = await supabase
     .from("rss_sources")
     .insert({
       client_id: clientIdResult.data,
-      ...toRssSourceRow(parsed.data),
+      active: false,
+      ...toExtendedRssSourceRow(parsed.data),
     })
     .select("id")
     .single();
 
+  if (insertRes.error && (insertRes.error.code === "42703" || /column/i.test(insertRes.error.message))) {
+    insertRes = await supabase
+      .from("rss_sources")
+      .insert({
+        client_id: clientIdResult.data,
+        active: false,
+        ...toRssSourceRow(parsed.data),
+      })
+      .select("id")
+      .single();
+  }
+
+  const { data, error } = insertRes;
   if (error || !data) {
     return { error: SAVE_ERROR_COPY, success: null };
   }
@@ -100,12 +124,108 @@ export async function createRssSourceAction(
     action: "rss_source_created",
     entityType: "rss_source",
     entityId: data.id,
-    metadata: { source_name_present: true },
+    metadata: {
+      source_name_present: true,
+      source_kind: parsed.data.sourceKind,
+      category_tier: parsed.data.categoryTier || null,
+      active: false,
+    },
   });
 
   revalidatePath(`/client/${clientIdResult.data}/research`);
 
-  return { error: null, success: "RSS source added." };
+  return { error: null, success: "Source added (paused — click Activate when ready)." };
+}
+
+export async function importCuratedSourcesAction(
+  clientId: string,
+): Promise<{ error: string | null; message: string | null }> {
+  const clientIdResult = uuidSchema.safeParse(clientId);
+  if (!clientIdResult.success) {
+    return { error: SAVE_ERROR_COPY, message: null };
+  }
+  const auth = await verifyResearchSourceManager(clientIdResult.data);
+  if (!auth.ok) {
+    return { error: RSS_FORBIDDEN_COPY, message: null };
+  }
+
+  const supabase = await createClient();
+  const { data: existing, error: existingErr } = await supabase
+    .from("rss_sources")
+    .select("feed_url")
+    .eq("client_id", clientIdResult.data)
+    .is("deleted_at", null)
+    .returns<Array<{ feed_url: string }>>();
+
+  if (existingErr) {
+    return { error: "Could not check existing sources.", message: null };
+  }
+
+  const existingUrls = new Set(
+    (existing ?? []).map((r) => r.feed_url.trim().toLowerCase()),
+  );
+  const toInsert = CURATED_SOURCE_PRESETS.filter(
+    (p) => !existingUrls.has(p.feedUrl.trim().toLowerCase()),
+  );
+
+  if (toInsert.length > 0) {
+    let insertErr = (
+      await supabase.from("rss_sources").insert(
+        toInsert.map((p) => ({
+          client_id: clientIdResult.data,
+          source_name: p.sourceName,
+          feed_url: p.feedUrl,
+          category: p.category,
+          recency_days: p.recencyDays,
+          source_kind: p.sourceKind,
+          category_tier: p.categoryTier,
+          priority: p.priority,
+          check_method: p.checkMethod,
+          active: false,
+        })),
+      )
+    ).error;
+
+    if (insertErr && (insertErr.code === "42703" || /column/i.test(insertErr.message))) {
+      insertErr = (
+        await supabase.from("rss_sources").insert(
+          toInsert.map((p) => ({
+            client_id: clientIdResult.data,
+            source_name: p.sourceName,
+            feed_url: p.feedUrl,
+            category: p.category,
+            recency_days: p.recencyDays,
+            active: false,
+          })),
+        )
+      ).error;
+    }
+
+    if (insertErr) {
+      return { error: "Could not import curated sources.", message: null };
+    }
+  }
+
+  await writeAuditLog({
+    clientId: clientIdResult.data,
+    userId: auth.userId,
+    action: "rss_curated_presets_imported",
+    entityType: "client",
+    entityId: clientIdResult.data,
+    metadata: {
+      created: toInsert.length,
+      skipped: CURATED_SOURCE_PRESETS.length - toInsert.length,
+    },
+  });
+
+  revalidatePath(`/client/${clientIdResult.data}/research`);
+  return {
+    error: null,
+    message:
+      toInsert.length > 0
+        ? `Imported ${toInsert.length} curated source${toInsert.length === 1 ? "" : "s"} as paused (${CURATED_SOURCE_PRESETS.length - toInsert.length} already present). Activate the ones you want to monitor.`
+        : "All 20 curated sources are already in your workspace.",
+  };
 }
 
 export async function updateRssSourceAction(
@@ -145,9 +265,9 @@ export async function updateRssSourceAction(
     return { error: SAVE_ERROR_COPY, success: null };
   }
 
-  const update = toRssSourceRow(parsed.data);
+  const update = toExtendedRssSourceRow(parsed.data);
 
-  const { data: after, error: updateError } = await supabase
+  let updateRes = await supabase
     .from("rss_sources")
     .update(update)
     .eq("id", sourceIdResult.data)
@@ -155,6 +275,19 @@ export async function updateRssSourceAction(
     .is("deleted_at", null)
     .select(columns)
     .maybeSingle<RssSourceColumnValues>();
+
+  if (updateRes.error && (updateRes.error.code === "42703" || /column/i.test(updateRes.error.message))) {
+    updateRes = await supabase
+      .from("rss_sources")
+      .update(toRssSourceRow(parsed.data))
+      .eq("id", sourceIdResult.data)
+      .eq("client_id", clientIdResult.data)
+      .is("deleted_at", null)
+      .select(columns)
+      .maybeSingle<RssSourceColumnValues>();
+  }
+
+  const { data: after, error: updateError } = updateRes;
 
   if (updateError || !after) {
     return { error: SAVE_ERROR_COPY, success: null };

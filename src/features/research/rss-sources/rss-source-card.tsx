@@ -16,6 +16,7 @@ import {
   toggleRssSourceActiveAction,
   type ToggleRssSourceState,
 } from "./actions";
+import { SOURCE_KIND_LABELS } from "./schemas";
 import { RssSourceForm } from "./rss-source-form";
 import type { RssSource } from "./queries";
 
@@ -68,6 +69,19 @@ export function RssSourceCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <Badge variant={source.sourceKind === "page" ? "info" : "outline"} className="w-fit">
+              {SOURCE_KIND_LABELS[source.sourceKind]}
+            </Badge>
+            {source.categoryTier ? (
+              <Badge variant="accent-purple" className="w-fit">
+                Cat {source.categoryTier}
+              </Badge>
+            ) : null}
+            {source.priority === "highest" ? (
+              <Badge variant="accent-orange" className="w-fit">
+                Highest priority
+              </Badge>
+            ) : null}
             {source.category ? (
               <Badge variant="outline" className="w-fit">
                 {source.category}
@@ -76,8 +90,13 @@ export function RssSourceCard({
             <Badge variant="outline" className="w-fit">
               Last {source.recencyDays} day{source.recencyDays === 1 ? "" : "s"}
             </Badge>
+            {source.consecutiveFailures > 0 ? (
+              <Badge variant="danger" className="w-fit">
+                {source.consecutiveFailures} failure{source.consecutiveFailures === 1 ? "" : "s"}
+              </Badge>
+            ) : null}
             <Badge variant={source.active ? "success" : "neutral"} className="w-fit">
-              {source.active ? "Active" : "Inactive"}
+              {source.active ? "Active" : "Paused"}
             </Badge>
           </div>
         </div>
@@ -87,6 +106,9 @@ export function RssSourceCard({
             Last checked {formatUtcDateTime(source.lastCheckedAt)}
             {source.lastSuccessAt
               ? ` · Last success ${formatUtcDateTime(source.lastSuccessAt)}`
+              : ""}
+            {source.lastChangedAt
+              ? ` · Last changed ${formatUtcDateTime(source.lastChangedAt)}`
               : ""}
           </span>
         ) : null}
