@@ -3,12 +3,14 @@ import {
   ANGLE_TYPES,
   BODY_FRAMEWORKS,
   CONTENT_ARCHETYPES,
+  CONTENT_GOALS,
   CTA_TYPES,
   HOOK_TYPES,
   POST_STRUCTURES,
   type AngleType,
   type BodyFramework,
   type ContentArchetype,
+  type ContentGoal,
   type CtaType,
   type HookType,
   type PostStructure,
@@ -16,6 +18,7 @@ import {
 } from "./taxonomies";
 
 export type StrategyCompatibility = {
+  contentGoals: ContentGoal[];
   angleTypes: AngleType[];
   contentArchetypes: ContentArchetype[];
   postStructures: PostStructure[];
@@ -31,7 +34,8 @@ export type StrategyCompatibilityInput = {
   hasDocumentedResult: boolean;
   hasDocumentedMistake: boolean;
   approvedResourceIds: string[];
-  commentGateEligible: boolean;
+  /** Retained for backward-compatible callers; ColdIQ does not cap comment gating. */
+  commentGateEligible?: boolean;
 };
 
 function without<T>(values: readonly T[], blocked: readonly T[]): T[] {
@@ -42,6 +46,7 @@ function without<T>(values: readonly T[], blocked: readonly T[]): T[] {
 export function buildStrategyCompatibility(
   input: StrategyCompatibilityInput,
 ): StrategyCompatibility {
+  const contentGoals = [...CONTENT_GOALS];
   let angleTypes = [...ANGLE_TYPES];
   let contentArchetypes = [...CONTENT_ARCHETYPES];
   let postStructures = [...POST_STRUCTURES];
@@ -73,17 +78,20 @@ export function buildStrategyCompatibility(
     angleTypes = without(angleTypes, ["case_example"]);
   }
 
+  // No 1-in-5 or 1-per-batch comment-gate cap: any approved resource may be gated.
   const resourceIds =
-    input.commentGateEligible && input.approvedResourceIds.length > 0
+    input.approvedResourceIds.length > 0
       ? [...new Set(input.approvedResourceIds)]
       : [];
 
   if (resourceIds.length === 0) {
     contentArchetypes = without(contentArchetypes, ["resource_post"]);
+    postStructures = without(postStructures, ["comment_gated_lead_magnet"]);
     ctaTypes = without(ctaTypes, ["comment_gate"]);
   }
 
   return {
+    contentGoals,
     angleTypes,
     contentArchetypes,
     postStructures,
@@ -101,9 +109,9 @@ export function validatePlanAgainstCompatibility(
   const issues: string[] = [];
   const { strategy, execution } = plan;
 
-  // Readiness is deliberately not checked here. It is a strategy-strength
-  // judgement, not a taxonomy-compatibility fact, and it is surfaced to the
-  // human reviewer as a warning rather than blocking generation.
+  if (!compatibility.contentGoals.includes(strategy.contentGoal)) {
+    issues.push("incompatible_content_goal");
+  }
   if (!compatibility.angleTypes.includes(strategy.angleType)) {
     issues.push("incompatible_angle_type");
   }
@@ -123,13 +131,19 @@ export function validatePlanAgainstCompatibility(
     issues.push("incompatible_cta_type");
   }
 
-  const isResourcePost = execution.contentArchetype === "resource_post";
   const isCommentGate = execution.ctaType === "comment_gate";
+  const isTemplateD = execution.postStructure === "comment_gated_lead_magnet";
+  const isResourcePost = execution.contentArchetype === "resource_post";
   const hasApprovedResource =
     execution.resourceId !== null &&
     compatibility.resourceIds.includes(execution.resourceId);
 
-  if (isResourcePost !== isCommentGate || isResourcePost !== hasApprovedResource) {
+  if (
+    (isCommentGate && !hasApprovedResource) ||
+    (isTemplateD && (!isCommentGate || !hasApprovedResource)) ||
+    (isResourcePost && (!isCommentGate || !hasApprovedResource)) ||
+    (execution.resourceId !== null && !isCommentGate)
+  ) {
     issues.push("invalid_resource_post_pairing");
   }
 
@@ -140,6 +154,7 @@ export function compactCompatibilityCatalog(
   compatibility: StrategyCompatibility,
 ) {
   return {
+    content_goals: compatibility.contentGoals,
     angle_types: compatibility.angleTypes,
     content_archetypes: compatibility.contentArchetypes,
     post_structures: compatibility.postStructures,

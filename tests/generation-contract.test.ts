@@ -44,10 +44,10 @@ describe("GenerationPlanV2", () => {
     expect(POST_TYPES).toHaveLength(8);
     expect(ANGLE_TYPES).toHaveLength(15);
     expect(CONTENT_ARCHETYPES).toHaveLength(6);
-    expect(POST_STRUCTURES).toHaveLength(4);
-    expect(BODY_FRAMEWORKS).toHaveLength(6);
-    expect(HOOK_TYPES).toHaveLength(7);
-    expect(CTA_TYPES).toHaveLength(7);
+    expect(POST_STRUCTURES).toHaveLength(5);
+    expect(BODY_FRAMEWORKS).toHaveLength(7);
+    expect(HOOK_TYPES).toHaveLength(8);
+    expect(CTA_TYPES).toHaveLength(9);
     expect(generationPlanV2Schema.parse(planFixture)).toEqual(planFixture);
     expect(
       generationPlanV2Schema.safeParse({

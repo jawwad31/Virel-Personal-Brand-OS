@@ -121,34 +121,35 @@ async function joinPlaybookParts(parts: Array<Promise<string> | string>) {
 export async function loadPlanningPlaybook(): Promise<string> {
   return joinPlaybookParts([
     loadStagePlaybook("planning"),
-    loadPlaybookSections("resources/strategy/post-structures.md", [
+    loadPlaybookSections("resources/coldiq/post-structure-templates.md", [
       "universal",
       "selection",
     ]),
-    loadPlaybookSections("resources/craft/hooks.md", ["universal", "selection"]),
-    loadPlaybookSections("resources/craft/body-frameworks.md", [
+    loadPlaybookSections("resources/coldiq/hooks.md", ["universal", "selection"]),
+    loadPlaybookSections("resources/coldiq/storytelling.md", [
       "universal",
       "selection",
     ]),
-    loadPlaybookSections("resources/craft/cta.md", ["universal", "selection"]),
+    loadPlaybookSections("resources/coldiq/cta.md", ["universal", "selection"]),
   ]);
 }
 
 function selectedCraftSections(plan: GenerationPlanV2) {
   return [
-    loadPlaybookSections("resources/strategy/post-structures.md", [
+    loadPlaybookSections("resources/coldiq/post-structure-templates.md", [
       "universal",
       plan.execution.postStructure,
     ]),
-    loadPlaybookSections("resources/craft/hooks.md", [
+    loadPlaybookSections("resources/coldiq/hooks.md", [
       "universal",
+      "selection",
       plan.execution.hookType,
     ]),
-    loadPlaybookSections("resources/craft/body-frameworks.md", [
+    loadPlaybookSections("resources/coldiq/storytelling.md", [
       "universal",
       plan.execution.bodyFramework,
     ]),
-    loadPlaybookSections("resources/craft/cta.md", [
+    loadPlaybookSections("resources/coldiq/cta.md", [
       "universal",
       plan.execution.ctaType,
     ]),

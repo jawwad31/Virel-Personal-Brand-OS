@@ -28,6 +28,11 @@ export const QA_WARNING_CODES = [
   "structure_issue",
   "cta_issue",
   "readability_issue",
+  "weak_hook",
+  "weak_storytelling",
+  "low_originality",
+  "not_linkedin_native",
+  "checklist_incomplete",
   "qa_fallback_to_draft",
 ] as const;
 
@@ -42,19 +47,24 @@ export const QA_WARNING_LABELS: Record<QaWarningCode, string> = {
     "A number is not present in approved evidence, the source, or your saved ICP.",
   unsupported_quote: "A quotation is not present in approved evidence.",
   source_mode_drift:
-    "The draft implies first-hand experience this source cannot support.",
-  excessive_cta: "The closing asks for more than one action.",
+    "The draft implies a lived client experiment this source cannot support.",
+  excessive_cta: "The closing stacks too many unrelated asks or conflicts with no-CTA.",
   internal_scaffolding: "Internal planning language may have leaked into the post.",
   banned_phrase: "A phrase from your avoid list appears in the post.",
   banned_topic: "A banned topic appears in the post.",
   invalid_taxonomy: "The generation plan used an invalid strategy value.",
   resource_mismatch: "The resource, CTA, and keyword do not line up.",
-  audience_mismatch: "The post may not stay focused on the target buyer.",
-  unclear_argument: "The belief shift may not be clearly earned.",
-  voice_mismatch: "The voice or tone may drift from the founder's style.",
-  structure_issue: "The post may not follow the planned structure.",
-  readability_issue: "The post may be difficult to read as written.",
-  cta_issue: "The closing may not match the planned CTA type.",
+  audience_mismatch: "The post may not stay focused on the target reader.",
+  unclear_argument: "The core argument or takeaway may not land clearly.",
+  voice_mismatch: "The voice or formatting may drift from ColdIQ LinkedIn style.",
+  structure_issue: "The post may not follow the planned ColdIQ structure.",
+  readability_issue: "The post may be difficult to scan on mobile.",
+  cta_issue: "The closing may not match the planned ColdIQ CTA goal.",
+  weak_hook: "The opening hook may not stop the scroll before the 210-character fold.",
+  weak_storytelling: "The body narrative or framework progression could be sharper.",
+  low_originality: "The take may feel generic rather than differentiated.",
+  not_linkedin_native: "The copy reads more like a newsletter or memo than a LinkedIn post.",
+  checklist_incomplete: "One or more ColdIQ 13-item Pre-Publish Checklist items failed.",
   qa_fallback_to_draft:
     "The AI reviewer declined to finalise this draft, so the original draft was kept.",
 };
@@ -75,14 +85,14 @@ const DETERMINISTIC_TO_WARNING: Record<
 };
 
 const FAILED_CHECK_TO_WARNING: Record<keyof QaResult["checks"], QaWarningCode> = {
-  sourceFidelity: "unsupported_claim",
-  credibility: "strategy_exceeds_source",
-  icpFit: "audience_mismatch",
-  beliefShiftClarity: "unclear_argument",
-  voice: "voice_mismatch",
-  structure: "structure_issue",
+  hookStrength: "weak_hook",
+  storytelling: "weak_storytelling",
+  originality: "low_originality",
+  voiceAndFormatting: "voice_mismatch",
   ctaFit: "cta_issue",
   readability: "readability_issue",
+  linkedinNative: "not_linkedin_native",
+  checklistPass: "checklist_incomplete",
 };
 
 export function warningsFromDeterministicIssues(

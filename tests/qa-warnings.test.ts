@@ -12,14 +12,14 @@ import {
 } from "@/lib/ai/playbooks/qa-warnings";
 
 const passingChecks: QaResult["checks"] = {
-  sourceFidelity: "pass",
-  credibility: "pass",
-  icpFit: "pass",
-  beliefShiftClarity: "pass",
-  voice: "pass",
-  structure: "pass",
+  hookStrength: "pass",
+  storytelling: "pass",
+  originality: "pass",
+  voiceAndFormatting: "pass",
   ctaFit: "pass",
   readability: "pass",
+  linkedinNative: "pass",
+  checklistPass: "pass",
 };
 
 describe("qa warnings", () => {
@@ -33,14 +33,14 @@ describe("qa warnings", () => {
     expect(JSON.stringify(codes)).not.toContain("$500k");
   });
 
-  it("maps failed QA checks to safe codes", () => {
+  it("maps failed ColdIQ editorial QA checks to safe codes", () => {
     expect(
       warningsFromFailedChecks({
         ...passingChecks,
-        credibility: "fail",
-        icpFit: "fail",
+        hookStrength: "fail",
+        linkedinNative: "fail",
       }),
-    ).toEqual(["strategy_exceeds_source", "audience_mismatch"]);
+    ).toEqual(["weak_hook", "not_linkedin_native"]);
     expect(warningsFromFailedChecks(passingChecks)).toEqual([]);
   });
 

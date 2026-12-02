@@ -181,17 +181,17 @@ export async function buildPlanningPrompt(input: {
 }): Promise<{ system: string; user: string }> {
   const playbook = await loadPlanningPlaybook();
   const system = [
-    "You are the Planning Agent for AIXelerate Content OS.",
+    "You are the Planning Agent for Virel using the ColdIQ LinkedIn Content methodology.",
     "Follow the production playbook below as binding methodology.",
     playbook,
-    "Generate 3 to 5 distinct ideas only when source quality supports them. Fewer or zero is better than filler.",
-    "Every idea must include a complete GenerationPlanV2 using exact taxonomy IDs.",
+    "Generate 3 to 5 distinct LinkedIn post plans only when source quality supports them. Fewer or zero is better than filler.",
+    "For each plan, choose a ColdIQ Goal (audience_growth, lead_gen, thought_leadership, or employer_brand), pick a Content Pillar from personal_brand_profile.content_pillars when configured, select an Engagement Tier target (S/A/B/C), and pick ColdIQ execution choices (Templates A-E, 8 Hook Formulas, 7 Body Frameworks, Goal-matched CTA).",
+    "Every idea must include a complete GenerationPlan using exact taxonomy IDs from compatible_strategy_catalog.",
     "The generation plan sourceMode must exactly equal the selected source mode.",
-    "Use only choices in the supplied compatibility catalog.",
     "Return only plans whose strategy.readiness is ready.",
-    "A supporting or directional observation from the source is not proof of a primary cause. Do not upgrade correlation, or one contributing factor, into a claimed main reason unless the source states that directly.",
-    "Ideas must differ in both core argument and angle type. At most one idea may use resource_post/comment_gate.",
-    "angle, buyer_pain, and commercial_relevance are short reader-facing summaries; keep them consistent with the plan's strategy.",
+    "Keep claims grounded in the supplied source and Approved Evidence. Never invent metrics, client results, or lived founder experiments.",
+    "Ideas must differ meaningfully in core argument. Comment-gated Template D posts are allowed whenever an approved Content Resource in approved_content_resources fits (no batch cap).",
+    "angle, buyer_pain, and commercial_relevance are short reader-facing summaries consistent with the plan's strategy.",
     "Return strict JSON only.",
   ].join("\n\n");
 
@@ -217,15 +217,14 @@ export async function buildReplanningPrompt(input: {
 }): Promise<{ system: string; user: string }> {
   const playbook = await loadPlanningPlaybook();
   const system = [
-    "You are replanning one already-selected Content Idea for AIXelerate Content OS.",
+    "You are replanning one already-selected LinkedIn post brief for Virel using the ColdIQ methodology.",
     "Follow the production playbook below as binding methodology.",
     playbook,
-    "Return one complete GenerationPlanV2. Preserve the selected idea's core topic.",
-    "Apply Founder Direction and safe strategy overrides, but never weaken source or proof boundaries.",
-    "A non-comment-gate CTA override requires resourceId null and a non-resource archetype. A resource override requires resource_post plus comment_gate.",
-    "Use only choices in the supplied compatibility catalog.",
-    "Set strategy.readiness to blocked instead of ready when the core argument needs missing proof, a stronger source, or a narrower claim to stay defensible. Do not force readiness to look complete.",
-    "A supporting or directional observation from the source is not proof of a primary cause. Do not upgrade correlation, or one contributing factor, into a claimed main reason unless the source states that directly.",
+    "Return one complete GenerationPlan using exact taxonomy IDs from compatible_strategy_catalog. Preserve the selected idea's core topic.",
+    "Apply Founder Direction and strategy overrides (contentGoal, postStructure, contentPillar, ctaType, resourceId) while respecting factual boundaries.",
+    "Choose a ColdIQ Goal, pick from the workspace's editable content_pillars when available, and match CTA type to the Goal.",
+    "If ctaType is comment_gate or postStructure is comment_gated_lead_magnet, select a valid approved resourceId from approved_content_resources; otherwise set resourceId to null.",
+    "Set strategy.readiness to blocked only if the core argument requires missing facts that cannot be framed honestly.",
     "The generation plan sourceMode must exactly equal the selected source mode.",
     "Return strict JSON only.",
   ].join("\n\n");
@@ -288,7 +287,7 @@ export async function runPlanningAgent(input: {
     ],
     planningResponseSchema,
     PLANNING_JSON_SCHEMA,
-    "content-idea-planning-v2",
+    "content-idea-planning-v3",
     { timeoutMs: 90_000, maxTokens: 8_000, temperature: 0.25 },
     input.clientId,
     input.userId,
@@ -298,12 +297,8 @@ export async function runPlanningAgent(input: {
   if (!result.ok) return { ok: false, reason: "error" };
 
   const seenArguments = new Set<string>();
-  const seenAngles = new Set<string>();
-  let resourcePostSeen = false;
   const compatibleIdeas = result.data.ideas.filter((idea) => {
     const plan = idea.generation_plan;
-    // New ideas must still be ready to be stored. Readiness is only tolerated
-    // (as a warning) later, when an already-selected idea is replanned.
     if (
       plan.sourceMode !== input.sourceContext.mode ||
       plan.strategy.readiness !== "ready" ||
@@ -313,16 +308,11 @@ export async function runPlanningAgent(input: {
     }
 
     const coreArgument = plan.strategy.coreArgument.trim().toLowerCase();
-    if (seenArguments.has(coreArgument) || seenAngles.has(plan.strategy.angleType)) {
+    if (seenArguments.has(coreArgument)) {
       return false;
     }
 
-    const isResourcePost = plan.execution.contentArchetype === "resource_post";
-    if (isResourcePost && resourcePostSeen) return false;
-
     seenArguments.add(coreArgument);
-    seenAngles.add(plan.strategy.angleType);
-    resourcePostSeen ||= isResourcePost;
     return true;
   });
 
@@ -366,7 +356,7 @@ export async function replanContentIdea(input: {
     ],
     replanResponseSchema,
     REPLAN_JSON_SCHEMA,
-    "content-idea-replanning-v2",
+    "content-idea-replanning-v3",
     { timeoutMs: 90_000, maxTokens: 4_000, temperature: 0.15 },
     input.clientId,
     input.userId,
@@ -377,8 +367,6 @@ export async function replanContentIdea(input: {
     return { ok: false, reason: "error" };
   }
 
-  // A blocked readiness is returned as-is. Generation proceeds and the caller
-  // raises it as a warning for the human reviewer.
   if (
     result.data.generation_plan.sourceMode !== input.sourceContext.mode ||
     validatePlanAgainstCompatibility(

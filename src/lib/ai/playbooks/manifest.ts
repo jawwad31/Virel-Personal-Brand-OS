@@ -48,32 +48,31 @@ export const PLAYBOOK_MANIFEST: Record<PlaybookStage, readonly string[]> = {
   planning: [
     ".agents/skills/planning/SKILL.md",
     "resources/context/business-context.md",
-    "resources/principles/icp-first-content.md",
-    "resources/principles/source-proof-safety.md",
-    "resources/strategy/content-strategy.md",
-    "resources/strategy/angle-types.md",
+    "resources/coldiq/coldiq-writing-guide.md",
+    "resources/coldiq/engagement-data-analysis.md",
+    "resources/coldiq/formats.md",
   ],
   content: [
     ".agents/skills/content/SKILL.md",
-    "resources/principles/icp-first-content.md",
-    "resources/principles/source-proof-safety.md",
-    "resources/strategy/content-strategy.md",
-    "resources/craft/linkedin-writing-guide.md",
+    "resources/coldiq/coldiq-writing-guide.md",
+    "resources/coldiq/formats.md",
+    "resources/coldiq/scheduling.md",
+    "resources/coldiq/graphic-design-briefs.md",
   ],
   review: [
     ".agents/skills/review/SKILL.md",
-    "resources/principles/icp-first-content.md",
-    "resources/principles/source-proof-safety.md",
-    "resources/craft/linkedin-writing-guide.md",
-    "resources/quality/final-qa.md",
+    "resources/coldiq/coldiq-writing-guide.md",
+    "resources/coldiq/formats.md",
+    "resources/coldiq/linkedin-algorithm.md",
+    "resources/coldiq/engagement-data-analysis.md",
   ],
 };
 
 export const SECTIONED_PLAYBOOK_FILES = [
-  "resources/strategy/post-structures.md",
-  "resources/craft/hooks.md",
-  "resources/craft/body-frameworks.md",
-  "resources/craft/cta.md",
+  "resources/coldiq/post-structure-templates.md",
+  "resources/coldiq/hooks.md",
+  "resources/coldiq/storytelling.md",
+  "resources/coldiq/cta.md",
 ] as const;
 
 export const ALLOWED_PLAYBOOK_FILES = [

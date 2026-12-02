@@ -9,7 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { FUNNEL_STAGES, POST_TYPES } from "@/lib/ai/playbooks/taxonomies";
+import {
+  CONTENT_GOAL_LABELS,
+  CONTENT_GOALS,
+  POST_STRUCTURE_LABELS,
+  POST_STRUCTURES,
+} from "@/lib/ai/playbooks/taxonomies";
 import { draftFailureCopy, formatElapsed, reuseNotice } from "./drafting-copy";
 import {
   STANDALONE_SOURCE_MAX_BYTES,
@@ -18,11 +23,6 @@ import {
   type StandaloneDocumentOption,
 } from "./standalone-brief-schema";
 
-const POST_LABELS: Record<(typeof POST_TYPES)[number], string> = {
-  framework: "Explainer", case_study: "Case study", contrarian_take: "Opinion / analysis",
-  how_to: "Tutorial / walkthrough", teardown: "Comparison / decision guide",
-  listicle: "Checklist / curated list", story: "Story / lesson", lead_magnet_offer: "Resource offer",
-};
 const selectClass = "rounded-control border border-border-grey bg-white px-3 py-2 text-small";
 
 type Step = "saving" | "writing";
@@ -41,6 +41,7 @@ export function StandalonePostForm({
   initialContentBankSource,
   initialSourceError,
   draftBlockedReason,
+  contentPillars = [],
 }: {
   clientId: string;
   documents: StandaloneDocumentOption[];
@@ -50,6 +51,7 @@ export function StandalonePostForm({
   initialSourceError: string | null;
   /** Set when the person cannot draft: the form stays visible and Draft post is disabled with this line. */
   draftBlockedReason: string | null;
+  contentPillars?: string[];
 }) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
@@ -66,8 +68,8 @@ export function StandalonePostForm({
   const [reader, setReader] = useState("");
   const [takeaway, setTakeaway] = useState(initialContentBankSource?.suggestedTakeaway ?? "");
   const [pillar, setPillar] = useState("");
-  const [postType, setPostType] = useState<"" | StandaloneBriefInput["postType"]>("");
-  const [stage, setStage] = useState<"" | StandaloneBriefInput["funnelStage"]>("");
+  const [postStructure, setPostStructure] = useState<"" | NonNullable<StandaloneBriefInput["postStructure"]>>("");
+  const [contentGoal, setContentGoal] = useState<"" | NonNullable<StandaloneBriefInput["contentGoal"]>>("");
   const [ideaId, setIdeaId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [step, setStep] = useState<Step>("saving");
@@ -88,10 +90,10 @@ export function StandalonePostForm({
   function changeMode(nextMode: typeof mode) {
     setMode(nextMode);
     if (
-      postType === "lead_magnet_offer" &&
+      postStructure === "comment_gated_lead_magnet" &&
       !(nextMode === "content_bank" && initialContentBankSource?.canOffer)
     ) {
-      setPostType("");
+      setPostStructure("");
     }
   }
 
@@ -151,7 +153,8 @@ export function StandalonePostForm({
         const input: StandaloneBriefInput = {
           requestId: requestId.current, source, topic, instructions,
           intendedReader: reader, primaryTakeaway: takeaway, contentPillar: pillar,
-          ...(postType ? { postType } : {}), ...(stage ? { funnelStage: stage } : {}),
+          ...(postStructure ? { postStructure } : {}),
+          ...(contentGoal ? { contentGoal } : {}),
         };
         const response = await fetch(`/api/client/${clientId}/posts/standalone`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
@@ -338,16 +341,37 @@ export function StandalonePostForm({
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="flex flex-col gap-1 text-small font-medium">Intended reader (optional)<Input value={reader} onChange={(event) => setReader(event.target.value)} maxLength={500} placeholder="Auto when blank" /></label>
                 <label className="flex flex-col gap-1 text-small font-medium">Takeaway (optional)<Input value={takeaway} onChange={(event) => setTakeaway(event.target.value)} maxLength={700} placeholder="What should the reader understand or do?" /></label>
-                <label className="flex flex-col gap-1 text-small font-medium">Pillar (optional)<Input value={pillar} onChange={(event) => setPillar(event.target.value)} maxLength={500} placeholder="Auto when blank" /></label>
-                <label className="flex flex-col gap-1 text-small font-medium">Post type
-                  <select className={selectClass} value={postType} onChange={(event) => setPostType(event.target.value as typeof postType)}>
+                <label className="flex flex-col gap-1 text-small font-medium">
+                  Pillar (optional)
+                  <Input
+                    value={pillar}
+                    onChange={(event) => setPillar(event.target.value)}
+                    maxLength={500}
+                    list={contentPillars.length > 0 ? "workspace-content-pillars" : undefined}
+                    placeholder="Auto when blank"
+                  />
+                  {contentPillars.length > 0 ? (
+                    <datalist id="workspace-content-pillars">
+                      {contentPillars.map((item) => (
+                        <option key={item} value={item} />
+                      ))}
+                    </datalist>
+                  ) : null}
+                </label>
+                <label className="flex flex-col gap-1 text-small font-medium">Post template (ColdIQ)
+                  <select className={selectClass} value={postStructure} onChange={(event) => setPostStructure(event.target.value as typeof postStructure)}>
                     <option value="">Auto</option>
-                    {POST_TYPES.filter((type) => type !== "lead_magnet_offer" || (mode === "content_bank" && initialContentBankSource?.canOffer)).map((type) => <option key={type} value={type}>{POST_LABELS[type]}</option>)}
+                    {POST_STRUCTURES.filter((structure) => structure !== "comment_gated_lead_magnet" || (mode === "content_bank" && initialContentBankSource?.canOffer)).map((structure) => (
+                      <option key={structure} value={structure}>{POST_STRUCTURE_LABELS[structure]}</option>
+                    ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1 text-small font-medium">Funnel stage
-                  <select className={selectClass} value={stage} onChange={(event) => setStage(event.target.value as typeof stage)}>
-                    <option value="">Auto</option>{FUNNEL_STAGES.map((value) => <option key={value} value={value}>{value}</option>)}
+                <label className="flex flex-col gap-1 text-small font-medium">Content goal (ColdIQ)
+                  <select className={selectClass} value={contentGoal} onChange={(event) => setContentGoal(event.target.value as typeof contentGoal)}>
+                    <option value="">Auto</option>
+                    {CONTENT_GOALS.map((goal) => (
+                      <option key={goal} value={goal}>{CONTENT_GOAL_LABELS[goal]}</option>
+                    ))}
                   </select>
                 </label>
               </div>

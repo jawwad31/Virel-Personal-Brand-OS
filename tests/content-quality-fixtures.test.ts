@@ -47,8 +47,8 @@ const fixtures: Array<{
         ...planFixture.execution,
         contentArchetype: "data_backed_observation",
         bodyFramework: "one_thing",
-        hookType: "stakes",
-        ctaType: "pov_close",
+        hookType: "direct_address",
+        ctaType: "ps_question",
       },
       safety: {
         allowedClaims: ["Buying committees are expanding in the supplied signal."],
@@ -56,8 +56,8 @@ const fixtures: Array<{
       },
     },
     post:
-      "A strong internal champion is no longer the whole buying process.\n\nThe supplied market signal points to more functions joining software decisions.\n\nSales teams should give champions the language and evidence needed for that wider room.\n\nEnable the committee, not only the champion.",
-    cta: "Enable the committee, not only the champion.",
+      "A strong internal champion is no longer the whole buying process.\n\nThe supplied market signal points to more functions joining software decisions.\n\nSales teams should give champions the language and evidence needed for that wider room.\n\nP.S: How many stakeholders are joining your average deal right now?",
+    cta: "P.S: How many stakeholders are joining your average deal right now?",
     expectedBuyerLanguage: "sales teams",
   },
   {
@@ -82,8 +82,8 @@ const fixtures: Array<{
       execution: {
         ...planFixture.execution,
         contentArchetype: "contrarian_take",
-        bodyFramework: "contrarian_reframe",
-        hookType: "declarative_pov",
+        bodyFramework: "contrarian_take",
+        hookType: "controversial_take",
         ctaType: "none",
       },
       safety: {

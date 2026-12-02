@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   ANGLE_TYPES,
+  CONTENT_GOALS,
   CTA_TYPES,
   POST_STRUCTURES,
 } from "@/lib/ai/playbooks/taxonomies";
@@ -24,6 +25,7 @@ export type FounderDirectionRequest = z.infer<
 
 export const strategyOverridesRequestSchema = z
   .object({
+    contentGoal: z.enum(CONTENT_GOALS).nullable().optional(),
     angleType: z.enum(ANGLE_TYPES).nullable().optional(),
     postStructure: z.enum(POST_STRUCTURES).nullable().optional(),
     ctaType: z.enum(CTA_TYPES).nullable().optional(),

@@ -1,10 +1,17 @@
 import { z } from "zod";
-import { FUNNEL_STAGES, POST_TYPES } from "@/lib/ai/playbooks/taxonomies";
+import {
+  CONTENT_GOALS,
+  FUNNEL_STAGES,
+  POST_STRUCTURES,
+  POST_TYPES,
+} from "@/lib/ai/playbooks/taxonomies";
 
 export const MAX_DRAFT_BATCH_SIZE = 10;
 export const MAX_SLOT_DRAFT_ATTEMPTS = 3;
 export const draftBriefSchema = z.object({
   topic: z.string().trim().min(3).max(500),
+  contentGoal: z.enum(CONTENT_GOALS).optional(),
+  postStructure: z.enum(POST_STRUCTURES).optional(),
   postType: z.enum(POST_TYPES).default("framework"),
   funnelStage: z.enum(FUNNEL_STAGES).default("Depth"),
   contentPillar: z.string().trim().max(500).default(""),

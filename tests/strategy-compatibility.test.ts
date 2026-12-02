@@ -45,16 +45,15 @@ describe("strategy compatibility", () => {
     expect(catalog.angleTypes).not.toContain("case_example");
   });
 
-  it("enables resource posts only with an approved resource and cadence capacity", () => {
+  it("enables Template D comment-gated lead magnets whenever an approved resource exists (no cadence cap)", () => {
     const resourceId = resourcesFixture[0]!.id;
-    const enabled = compatibility({
-      approvedResourceIds: [resourceId],
-      commentGateEligible: true,
-      hasDocumentedMistake: true,
-    });
-    const blockedByCadence = compatibility({
+    const withResource = compatibility({
       approvedResourceIds: [resourceId],
       commentGateEligible: false,
+      hasDocumentedMistake: true,
+    });
+    const withoutResource = compatibility({
+      approvedResourceIds: [],
       hasDocumentedMistake: true,
     });
     const resourcePlan = {
@@ -62,14 +61,15 @@ describe("strategy compatibility", () => {
       execution: {
         ...planFixture.execution,
         contentArchetype: "resource_post" as const,
+        postStructure: "comment_gated_lead_magnet" as const,
         ctaType: "comment_gate" as const,
         resourceId,
       },
     };
 
-    expect(validatePlanAgainstCompatibility(resourcePlan, enabled)).toEqual([]);
+    expect(validatePlanAgainstCompatibility(resourcePlan, withResource)).toEqual([]);
     expect(
-      validatePlanAgainstCompatibility(resourcePlan, blockedByCadence),
+      validatePlanAgainstCompatibility(resourcePlan, withoutResource),
     ).toContain("incompatible_content_archetype");
   });
 });

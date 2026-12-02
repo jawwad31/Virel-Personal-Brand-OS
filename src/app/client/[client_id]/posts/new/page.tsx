@@ -6,6 +6,7 @@ import { cannotReason, missingPermissions } from "@/lib/access/permission-copy";
 import { canRoleManageFounderExperiences } from "@/lib/access/roles";
 import { StandalonePostForm } from "@/features/posts/generate/standalone-post-form";
 import { loadStandaloneSources } from "@/features/posts/generate/standalone-source";
+import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
 
 export default async function CreatePostPage({
@@ -33,9 +34,33 @@ export default async function CreatePostPage({
   // stays visible and Draft post is disabled with one reason line (wireframe s8).
   const missing = missingPermissions(access.role, access.permissions, ["ideas_manage", "posts_draft"]);
   const draftBlockedReason = cannotReason("draft posts", missing);
-  const sources = draftBlockedReason === null
-    ? await loadStandaloneSources(clientId, query)
-    : { documents: [], documentsUnavailable: false, initialContentBankSource: null, initialSourceError: null };
+  const [sources, clientRow] = await Promise.all([
+    draftBlockedReason === null
+      ? loadStandaloneSources(clientId, query)
+      : Promise.resolve({
+          documents: [],
+          documentsUnavailable: false,
+          initialContentBankSource: null,
+          initialSourceError: null,
+        }),
+    (await createClient())
+      .from("clients")
+      .select("content_pillars")
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<{ content_pillars: unknown }>(),
+  ]);
+  const contentPillars = Array.isArray(clientRow.data?.content_pillars)
+    ? clientRow.data.content_pillars
+        .map((entry) =>
+          typeof entry === "string"
+            ? entry.trim()
+            : entry && typeof entry === "object" && typeof (entry as { name?: unknown }).name === "string"
+              ? (entry as { name: string }).name.trim()
+              : "",
+        )
+        .filter(Boolean)
+    : [];
   const { initialContentBankSource, initialSourceError } = sources;
 
   return (
@@ -55,6 +80,7 @@ export default async function CreatePostPage({
         initialContentBankSource={initialContentBankSource}
         initialSourceError={initialSourceError}
         draftBlockedReason={draftBlockedReason}
+        contentPillars={contentPillars}
       />
     </div>
   );

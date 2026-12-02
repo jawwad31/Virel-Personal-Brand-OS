@@ -255,26 +255,10 @@ async function isCommentGateEligible(
   admin: AdminClient,
   clientId: string,
 ): Promise<boolean> {
-  const { data, error } = await admin
-    .from("posts")
-    .select("source_context_used")
-    .eq("client_id", clientId)
-    .is("deleted_at", null)
-    .neq("status", "rejected")
-    .order("created_at", { ascending: false })
-    .limit(5)
-    .returns<Array<{ source_context_used: unknown }>>();
-
-  if (error || !data) return false;
-  return !data.some((row) => {
-    const value = row.source_context_used;
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      !Array.isArray(value) &&
-      (value as Record<string, unknown>).cta_type === "comment_gate"
-    );
-  });
+  // ColdIQ methodology places no 1-in-5 recent-post cap on comment-gated posts.
+  void admin;
+  void clientId;
+  return true;
 }
 
 function containsMeaningfulValue(value: unknown): boolean {

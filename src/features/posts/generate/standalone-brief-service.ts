@@ -11,6 +11,10 @@ import {
   reserveSourceEntry,
 } from "@/features/content-bank/usage-service";
 import type { StrategyOverrides } from "@/lib/ai/playbooks/contracts";
+import {
+  CONTENT_GOAL_TO_FUNNEL_STAGE,
+  POST_STRUCTURE_TO_POST_TYPE,
+} from "@/lib/ai/playbooks/taxonomies";
 import { writeAuditLog } from "@/lib/audit/log";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
@@ -53,7 +57,9 @@ async function resolveContentBankSource(
   | { ok: true; source: DirectContentBankSource }
   | { ok: false; result: Result }
 > {
-  const resourceOffer = postType === "lead_magnet_offer";
+  const resourceOffer =
+    postType === "lead_magnet_offer" ||
+    false;
   if (source.sourceType === "content_resource") {
     const { data, error } = await supabase.from("content_resources")
       .select("id,readiness,active,comment_gate_approved,keyword,delivery_url,delivery_instructions")
@@ -75,21 +81,6 @@ async function resolveContentBankSource(
     }
     if (resourceOffer && (!data.comment_gate_approved || !data.keyword || !(data.delivery_url || data.delivery_instructions))) {
       return { ok: false, result: failure("SOURCE_UNAVAILABLE", "This resource is not approved for a comment-gated offer. Use it for an educational post or update its approval and delivery details.") };
-    }
-    if (resourceOffer) {
-      const recent = await supabase.from("posts").select("source_context_used")
-        .eq("client_id", clientId).is("deleted_at", null)
-        .neq("status", "rejected").order("created_at", { ascending: false })
-        .limit(5).returns<Array<{ source_context_used: unknown }>>();
-      if (recent.error || !recent.data) {
-        return { ok: false, result: failure("UNKNOWN_ERROR", "Could not verify comment-gate eligibility. Please try again.") };
-      }
-      const recentCommentGate = recent.data.some(({ source_context_used: value }) =>
-        Boolean(value && typeof value === "object" && !Array.isArray(value) &&
-          (value as Record<string, unknown>).cta_type === "comment_gate"));
-      if (recentCommentGate) {
-        return { ok: false, result: failure("SOURCE_UNAVAILABLE", "A recent active post already used a comment-gated resource. Choose another post type for this source.") };
-      }
     }
     return { ok: true, source: {
       sourceId: data.id,
@@ -276,7 +267,10 @@ export async function prepareStandaloneBrief(clientId: string, rawInput: unknown
     }
   }
 
-  if (input.postType === "lead_magnet_offer" && input.source.mode !== "content_bank") {
+  const isLeadMagnetSelection =
+    input.postType === "lead_magnet_offer" ||
+    input.postStructure === "comment_gated_lead_magnet";
+  if (isLeadMagnetSelection && input.source.mode !== "content_bank") {
     return failure("VALIDATION_ERROR", "Resource offers require an approved Content Resource selected from Content Bank.");
   }
 
@@ -287,7 +281,7 @@ export async function prepareStandaloneBrief(clientId: string, rawInput: unknown
       supabase,
       clientId,
       input.source,
-      input.postType,
+      isLeadMagnetSelection ? "lead_magnet_offer" : input.postType,
     );
     if (!resolved.ok) return resolved.result;
     directSource = resolved.source;
@@ -304,11 +298,26 @@ export async function prepareStandaloneBrief(clientId: string, rawInput: unknown
     reservationId = reservation.usageId;
   }
 
+  const resolvedPostType =
+    input.postType ??
+    (input.postStructure ? POST_STRUCTURE_TO_POST_TYPE[input.postStructure] : undefined);
+  const resolvedFunnelStage =
+    input.funnelStage ??
+    (input.contentGoal ? CONTENT_GOAL_TO_FUNNEL_STAGE[input.contentGoal] : undefined);
+
   const overrides: StrategyOverrides = {
-    ctaType: directSource?.resourceOffer ? "comment_gate" : "none",
-    ...(directSource?.resourceOffer ? { resourceId: directSource.sourceId } : {}),
-    ...(input.postType ? { postType: input.postType } : {}),
-    ...(input.funnelStage ? { funnelStage: input.funnelStage } : {}),
+    ...(directSource?.resourceOffer
+      ? {
+          ctaType: "comment_gate" as const,
+          postStructure: "comment_gated_lead_magnet" as const,
+          resourceId: directSource.sourceId,
+        }
+      : input.postStructure
+        ? { postStructure: input.postStructure }
+        : {}),
+    ...(input.contentGoal ? { contentGoal: input.contentGoal } : {}),
+    ...(resolvedPostType ? { postType: resolvedPostType } : {}),
+    ...(resolvedFunnelStage ? { funnelStage: resolvedFunnelStage } : {}),
     ...(input.intendedReader ? { intendedReader: input.intendedReader } : {}),
     ...(input.primaryTakeaway ? { primaryTakeaway: input.primaryTakeaway } : {}),
     ...(input.contentPillar ? { contentPillar: input.contentPillar } : {}),
@@ -336,8 +345,8 @@ export async function prepareStandaloneBrief(clientId: string, rawInput: unknown
       : directSource
         ? "experience"
         : "evergreen",
-    post_type: input.postType ?? null,
-    funnel_stage: input.funnelStage ?? null, strategy_overrides: overrides, status: "ready",
+    post_type: resolvedPostType ?? null,
+    funnel_stage: resolvedFunnelStage ?? null, strategy_overrides: overrides, status: "ready",
     selected_resource_id: directSource?.resourceOffer ? directSource.sourceId : null,
   }).select("id,source_context,status").maybeSingle<SavedBrief>();
   if (inserted.error || !inserted.data) {

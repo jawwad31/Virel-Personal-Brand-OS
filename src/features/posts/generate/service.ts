@@ -457,31 +457,11 @@ export async function isCommentGateEligible(
   clientId: string,
   ignorePostId?: string,
 ): Promise<boolean> {
-  const baseQuery = admin
-    .from("posts")
-    .select("id, source_context_used")
-    .eq("client_id", clientId)
-    .is("deleted_at", null)
-    .neq("status", "rejected")
-    .order("created_at", { ascending: false });
-  const query = ignorePostId
-    ? baseQuery.neq("id", ignorePostId).limit(5)
-    : baseQuery.limit(5);
-
-  const { data, error } = await query.returns<
-    Array<{ id: string; source_context_used: unknown }>
-  >();
-  if (error || !data) return false;
-
-  return !data.some((row) => {
-    const value = row.source_context_used;
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      !Array.isArray(value) &&
-      (value as Record<string, unknown>).cta_type === "comment_gate"
-    );
-  });
+  // ColdIQ methodology places no 1-in-5 recent-post cap on comment-gated posts.
+  void admin;
+  void clientId;
+  void ignorePostId;
+  return true;
 }
 
 function containsMeaningfulValue(value: unknown): boolean {
@@ -1298,17 +1278,24 @@ export async function produceReviewedPost(input: {
 
   const selectedDocumentRecord = sourceContext.sourceType === "custom_upload"
     ? sourceContext.source.document as Record<string, unknown> | undefined : undefined;
+  const beliefShiftSummary =
+    generationPlan.strategy.currentBelief && generationPlan.strategy.desiredBelief
+      ? `${generationPlan.strategy.currentBelief} -> ${generationPlan.strategy.desiredBelief}`
+      : generationPlan.strategy.coreArgument;
   return {
     ok: true,
     values: {
       editorial: generationPlan.editorial,
       finalPost,
-      buyerBeliefShift: `${generationPlan.strategy.currentBelief} -> ${generationPlan.strategy.desiredBelief}`,
+      buyerBeliefShift: beliefShiftSummary,
       proofNotes: qa.proofNotes,
       riskNotes: composeRiskNotes(qa.riskNotes, warningCodes),
       ctaIntent: finalCta,
       qaResult: {
         ...qa,
+        hookOptions: agentResult.draft.hookOptions ?? [],
+        schedulingSuggestion: agentResult.draft.schedulingSuggestion ?? null,
+        graphicDesignBrief: agentResult.draft.graphicDesignBrief ?? null,
         warnings: warningCodes,
         deterministicChecks: {
           initialIssues: initialDeterministicIssues,
@@ -1325,6 +1312,8 @@ export async function produceReviewedPost(input: {
         format: agentResult.draft.format,
         generation_plan_version: GENERATION_PLAN_VERSION,
         generation_plan_input_hash: currentPlanInputHash,
+        content_goal: generationPlan.strategy.contentGoal,
+        engagement_tier: generationPlan.strategy.engagementTier,
         angle_type: generationPlan.strategy.angleType,
         content_archetype: generationPlan.execution.contentArchetype,
         post_structure: generationPlan.execution.postStructure,

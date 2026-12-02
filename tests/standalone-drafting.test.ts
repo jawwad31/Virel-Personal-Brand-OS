@@ -116,12 +116,12 @@ describe("P04: Shared Standalone Writer & Editorial Controls", () => {
         },
       });
 
-      // Verifies that profile-led drafting strictly forbids invented personal experiences
-      expect(prompt.system).toContain("STRICT PROOF SAFETY (PROFILE-LED)");
-      expect(prompt.system).toContain("Do NOT invent founder experiences, personal anecdotes");
-      expect(prompt.system).toContain("Post Funnel Stage: Depth");
-      expect(prompt.system).toContain("Target Intended Reader: \"Engineering Managers\"");
-      expect(prompt.system).toContain("Primary Takeaway: \"Decouple services only when team coordination exceeds deploy cost.\"");
+      // Verifies that profile-led drafting instructs first-person educational teaching without fabricating metrics
+      expect(prompt.system).toContain("PROFILE-LED SOURCE");
+      expect(prompt.system).toContain("without fabricating client case studies or invented metrics");
+      expect(prompt.system).toContain("ColdIQ Goal: thought_leadership");
+      expect(prompt.system).toContain('Intended Reader: "Engineering Managers"');
+      expect(prompt.system).toContain('Primary Takeaway: "Decouple services only when team coordination exceeds deploy cost."');
     });
 
     it("calibrates prompt for selected reader rather than forcing buyer-only ICP", async () => {
@@ -145,7 +145,7 @@ describe("P04: Shared Standalone Writer & Editorial Controls", () => {
         sourceContext: sourceFixture("founder_experience"),
       });
 
-      expect(prompt.system).toContain("Target Intended Reader: \"Junior Frontend Engineers\"");
+      expect(prompt.system).toContain('Intended Reader: "Junior Frontend Engineers"');
       expect(prompt.system).toContain("Calibrate tone, vocabulary, and tension specifically for this reader");
     });
   });

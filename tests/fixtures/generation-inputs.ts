@@ -32,6 +32,9 @@ export const businessContextFixture: ContentAgentBusinessContext = {
 export const planFixture: GenerationPlanV2 = {
   sourceMode: "founder_experience",
   strategy: {
+    contentGoal: "thought_leadership",
+    engagementTier: "B",
+    contentPillar: "Revenue Operations",
     targetIcp: "VP Sales at a 50-200 person B2B SaaS company",
     currentBelief: "More leads will fix weak pipeline.",
     desiredBelief: "Pipeline quality depends on routing and qualification.",
@@ -46,8 +49,8 @@ export const planFixture: GenerationPlanV2 = {
     contentArchetype: "narrative_insight",
     postStructure: "conversational_story",
     bodyFramework: "mistake_lesson",
-    hookType: "diagnostic",
-    ctaType: "diagnostic_close",
+    hookType: "curiosity_gap",
+    ctaType: "comment_prompt",
     argumentOutline: [
       "Show why more volume could not repair routing.",
       "Use the documented duplicate-routing finding.",

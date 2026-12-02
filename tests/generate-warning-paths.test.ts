@@ -64,6 +64,9 @@ const TREND_CARD_ID = "44444444-4444-4444-8444-444444444444";
 const trendPlan: GenerationPlanV2 = {
   sourceMode: "trend_card",
   strategy: {
+    contentGoal: "thought_leadership",
+    engagementTier: "B",
+    contentPillar: "gtm",
     targetIcp: "B2B founders running outbound with a small GTM team",
     currentBelief: "Outbound underperforms because of targeting alone.",
     desiredBelief:
@@ -81,8 +84,8 @@ const trendPlan: GenerationPlanV2 = {
     contentArchetype: "framework_post",
     postStructure: "comprehensive_breakdown",
     bodyFramework: "one_thing",
-    hookType: "belief_crack",
-    ctaType: "utility_close",
+    hookType: "myth_buster",
+    ctaType: "save_prompt",
     argumentOutline: [
       "Name the assumption about outbound.",
       "Show what first-party signals can inform.",
@@ -202,14 +205,14 @@ function makeSupabaseClient() {
 }
 
 const passingChecks = {
-  sourceFidelity: "pass",
-  credibility: "pass",
-  icpFit: "pass",
-  beliefShiftClarity: "pass",
-  voice: "pass",
-  structure: "pass",
+  hookStrength: "pass",
+  storytelling: "pass",
+  originality: "pass",
+  voiceAndFormatting: "pass",
   ctaFit: "pass",
   readability: "pass",
+  linkedinNative: "pass",
+  checklistPass: "pass",
 } as const;
 
 function qa(overrides: Record<string, unknown> = {}) {
@@ -317,8 +320,8 @@ describe("post generation warning paths", () => {
         finalPost: null,
         finalCta: "",
         formatRecommendation: null,
-        checks: { ...passingChecks, credibility: "fail" },
-        issues: ["The core argument overstates the source."],
+        checks: { ...passingChecks, hookStrength: "fail" },
+        issues: ["The hook does not stop the scroll."],
       }),
     } as never);
 
@@ -332,7 +335,7 @@ describe("post generation warning paths", () => {
     expect(post?.final_post).toContain("Original drafted body");
     expect(post?.status).toBe("review");
     expect(storedWarnings()).toEqual(
-      expect.arrayContaining(["qa_fallback_to_draft", "strategy_exceeds_source"]),
+      expect.arrayContaining(["qa_fallback_to_draft", "weak_hook"]),
     );
     // A format recommendation is still required by the posts schema.
     expect(

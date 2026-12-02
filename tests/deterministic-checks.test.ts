@@ -7,7 +7,7 @@ import { planFixture, sourceFixture } from "./fixtures/generation-inputs";
 function codes(finalPost: string, overrides: Record<string, unknown> = {}) {
   return runDeterministicPostChecks({
     finalPost,
-    cta: "Comment YES and follow me?",
+    cta: "Comment YES, follow me, and DM me for the link?",
     plan: planFixture,
     approvedProof: ["The review found 12% duplicate routing."],
     selectedSource: sourceFixture("founder_experience"),
@@ -18,7 +18,7 @@ function codes(finalPost: string, overrides: Record<string, unknown> = {}) {
 }
 
 describe("deterministic post checks", () => {
-  it("finds scaffolding, banned language, invented numbers, and multiple CTAs", () => {
+  it("finds scaffolding, banned language, invented numbers, and stacked CTAs", () => {
     const result = codes(
       'Buyer pain: Crypto routing became "perfect overnight" and improved 47%. Game-changing.',
     );
@@ -46,23 +46,66 @@ describe("deterministic post checks", () => {
     expect(result.map((issue) => issue.code)).not.toContain("unsupported_quote");
   });
 
-  it("prevents TrendCard-only lived-experience framing", () => {
-    const trendPlan = { ...planFixture, sourceMode: "trend_card" as const };
-    const result = runDeterministicPostChecks({
-      finalPost: "I've noticed every buying committee is expanding.",
-      cta: "",
-      plan: trendPlan,
+  it("allows ColdIQ dialogue hooks while still flagging non-dialogue unsupported quotes", () => {
+    const dialogue = runDeterministicPostChecks({
+      finalPost:
+        'Founder: "There are too many sales tools."\nMe: "Fix your routing before adding volume."',
+      cta: "P.S: Which part of routing breaks first for your team?",
+      plan: planFixture,
       approvedProof: [],
-      selectedSource: sourceFixture("trend_card"),
+      selectedSource: sourceFixture("founder_experience"),
       phrasesToAvoid: [],
       bannedTopics: [],
-    });
-    expect(result.map((issue) => issue.code)).toContain("source_mode_drift");
+    }).map((issue) => issue.code);
+    expect(dialogue).not.toContain("unsupported_quote");
+
+    const fakeAttribution = runDeterministicPostChecks({
+      finalPost: 'Our VP said "we doubled our pipeline in three days flat" on the call.',
+      cta: "",
+      plan: planFixture,
+      approvedProof: [],
+      selectedSource: sourceFixture("founder_experience"),
+      phrasesToAvoid: [],
+      bannedTopics: [],
+    }).map((issue) => issue.code);
+    expect(fakeAttribution).toContain("unsupported_quote");
   });
 
-  it("does not treat ordered-list markers as numeric claims", () => {
+  it("allows ColdIQ first-person opinions on research/trend sources but blocks fabricated client experiments", () => {
+    const trendPlan = { ...planFixture, sourceMode: "trend_card" as const };
+    function drift(finalPost: string) {
+      return runDeterministicPostChecks({
+        finalPost,
+        cta: "",
+        plan: trendPlan,
+        approvedProof: [],
+        selectedSource: sourceFixture("trend_card"),
+        phrasesToAvoid: [],
+        bannedTopics: [],
+      }).map((issue) => issue.code);
+    }
+
+    for (const allowed of [
+      "I think buying committees are changing how deals move.",
+      "Here's how I'd approach a wider buying committee.",
+      "We have entered a new era of buying committees.",
+    ]) {
+      expect(drift(allowed)).not.toContain("source_mode_drift");
+    }
+
+    for (const blocked of [
+      "We tested this approach last month and saw instant lift.",
+      "I've seen this with clients across our agency.",
+      "In my experience with clients, this breaks every quarter.",
+      "We built this workflow for enterprise teams.",
+    ]) {
+      expect(drift(blocked)).toContain("source_mode_drift");
+    }
+  });
+
+  it("does not treat ordered-list markers or ColdIQ emoji section headers as numeric claims", () => {
     const result = runDeterministicPostChecks({
-      finalPost: "1. Fix routing.\n2. Check qualification.",
+      finalPost: "1️⃣ Fix routing.\n2️⃣ Check qualification.\n1. Verify handoff.",
       cta: "",
       plan: {
         ...planFixture,
@@ -128,53 +171,24 @@ describe("deterministic post checks", () => {
     expect(result).toContain("unsupported_numeric_claim");
   });
 
-  it("allows non-experiential 'we have' phrasing on a TrendCard but blocks lived-experience framing", () => {
-    const trendPlan = { ...planFixture, sourceMode: "trend_card" as const };
-    function drift(finalPost: string) {
-      return runDeterministicPostChecks({
-        finalPost,
-        cta: "",
-        plan: trendPlan,
-        approvedProof: [],
-        selectedSource: sourceFixture("trend_card"),
-        phrasesToAvoid: [],
-        bannedTopics: [],
-      }).map((issue) => issue.code);
-    }
-
-    for (const allowed of [
-      "We have entered a new era of buying committees.",
-      "We have more options now than a year ago.",
-    ]) {
-      expect(drift(allowed)).not.toContain("source_mode_drift");
-    }
-
-    for (const blocked of [
-      "I've seen this pattern firsthand with every buying committee.",
-      "I have seen this pattern before.",
-      "I have personally seen this pattern before.",
-      "We have repeatedly noticed this pattern.",
-      "I have worked with dozens of teams on this.",
-    ]) {
-      expect(drift(blocked)).toContain("source_mode_drift");
-    }
-  });
-
-  it("does not double-count a repeated imperative for a single ask, but still flags distinct stacked asks", () => {
-    const singleAsk = runDeterministicPostChecks({
-      finalPost: "Save this checklist for later.",
-      cta: "Save this — really, just save it.",
-      plan: planFixture,
+  it("allows ColdIQ P.S. and comment-gate closers while flagging heavily stacked asks", () => {
+    const psAsk = runDeterministicPostChecks({
+      finalPost: "P.S: What tool would you add? Drop it in the comments.",
+      cta: "P.S: What tool would you add? Drop it in the comments.",
+      plan: {
+        ...planFixture,
+        execution: { ...planFixture.execution, ctaType: "ps_question" },
+      },
       approvedProof: [],
       selectedSource: sourceFixture("founder_experience"),
       phrasesToAvoid: [],
       bannedTopics: [],
     }).map((issue) => issue.code);
-    expect(singleAsk).not.toContain("excessive_cta");
+    expect(psAsk).not.toContain("excessive_cta");
 
     const stackedAsk = runDeterministicPostChecks({
-      finalPost: "Save this checklist and share it with your team.",
-      cta: "Save this checklist and share it with your team.",
+      finalPost: "Save this, share it, follow me, and DM me your stack?",
+      cta: "Save this, share it, follow me, and DM me your stack?",
       plan: planFixture,
       approvedProof: [],
       selectedSource: sourceFixture("founder_experience"),
@@ -191,13 +205,14 @@ describe("deterministic post checks", () => {
       execution: {
         ...planFixture.execution,
         contentArchetype: "resource_post" as const,
+        postStructure: "comment_gated_lead_magnet" as const,
         ctaType: "comment_gate" as const,
         resourceId,
       },
     };
     const base = {
-      finalPost: "Use this checklist to inspect routing. Comment ROUTING.",
-      cta: "Comment ROUTING.",
+      finalPost: 'Use this checklist to inspect routing. Comment "ROUTING" and make sure we are connected so I can DM it to you.',
+      cta: 'Comment "ROUTING" and make sure we are connected so I can DM it to you.',
       plan: resourcePlan,
       approvedProof: [],
       selectedSource: sourceFixture("founder_experience"),
@@ -205,12 +220,13 @@ describe("deterministic post checks", () => {
       bannedTopics: [],
     };
 
-    expect(
-      runDeterministicPostChecks({
-        ...base,
-        selectedResource: { id: resourceId, keyword: "ROUTING" },
-      }).map((issue) => issue.code),
-    ).not.toContain("invalid_resource_post");
+    const valid = runDeterministicPostChecks({
+      ...base,
+      selectedResource: { id: resourceId, keyword: "ROUTING" },
+    }).map((issue) => issue.code);
+    expect(valid).not.toContain("invalid_resource_post");
+    expect(valid).not.toContain("excessive_cta");
+
     expect(
       runDeterministicPostChecks({
         ...base,

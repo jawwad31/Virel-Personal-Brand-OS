@@ -18,7 +18,7 @@ import {
 
 describe("stage prompt composition", () => {
   it.each(["founder_experience", "trend_card", "trend_reaction"] as const)(
-    "injects only the selected %s source mode into planning",
+    "injects only the selected %s source mode into ColdIQ planning",
     async (mode) => {
       const source = sourceFixture(mode);
       const prompt = await buildPlanningPrompt({
@@ -37,12 +37,12 @@ describe("stage prompt composition", () => {
       });
       const payload = JSON.parse(prompt.user);
       expect(payload.selected_source.mode).toBe(mode);
-      expect(prompt.system).toContain("Source and Proof Safety");
+      expect(prompt.system).toContain("ColdIQ LinkedIn Content methodology");
       expect(prompt.system).toContain("exact taxonomy IDs");
     },
   );
 
-  it("drafts from the stored plan and selected source", async () => {
+  it("drafts from the stored plan and selected source using ColdIQ 7-step flow", async () => {
     const prompt = await buildContentPrompt({
       businessContext: businessContextFixture,
       idea: { ...ideaFixture(), editNote: "Make the opening more direct." },
@@ -55,6 +55,7 @@ describe("stage prompt composition", () => {
     expect(payload.selected_source.sourceType).toBe("founder_experience");
     expect(payload.content_idea.edit_note).toBe("Make the opening more direct.");
     expect(prompt.system).toContain("private scaffolding");
+    expect(prompt.system).toContain("graphic_design_brief");
     expect(prompt.system).not.toContain("Article Classification");
   });
 
@@ -76,7 +77,7 @@ describe("stage prompt composition", () => {
     ]);
   });
 
-  it("gives QA the draft, plan, source, and deterministic findings", async () => {
+  it("gives ColdIQ Editorial QA the draft, plan, source, and deterministic findings", async () => {
     const idea = ideaFixture() as ContentAgentIdeaContext;
     const prompt = await buildReviewPrompt({
       businessContext: businessContextFixture,
@@ -98,7 +99,7 @@ describe("stage prompt composition", () => {
       "mistake_lesson",
     );
     expect(payload.draft.body).toContain("12%");
-    expect(prompt.system).toContain("Final QA and Format Recommendation");
+    expect(prompt.system).toContain("13-Item Pre-Publish Checklist");
     expect(prompt.system).not.toContain("This is a corrective pass.");
   });
 
@@ -111,15 +112,16 @@ describe("stage prompt composition", () => {
       proofNotes: "Documented routing review.",
       riskNotes: "Do not generalize.",
       checks: {
-        sourceFidelity: "pass" as const,
-        credibility: "pass" as const,
-        icpFit: "pass" as const,
-        beliefShiftClarity: "pass" as const,
-        voice: "pass" as const,
-        structure: "pass" as const,
+        hookStrength: "pass" as const,
+        storytelling: "pass" as const,
+        originality: "pass" as const,
+        voiceAndFormatting: "pass" as const,
         ctaFit: "pass" as const,
         readability: "pass" as const,
+        linkedinNative: "pass" as const,
+        checklistPass: "pass" as const,
       },
+      checklistScore: 12,
       issues: [],
       revisionsMade: [],
       formatRecommendation: null,
@@ -148,12 +150,12 @@ describe("stage prompt composition", () => {
     expect(payload.prior_qa.finalPost).toBe(priorQa.finalPost);
   });
 
-  it("tells the Content Agent not to fake quotation marks around paraphrased beliefs", async () => {
+  it("instructs the Content Agent on quotation rules while allowing ColdIQ dialogue hooks", async () => {
     const prompt = await buildContentPrompt({
       businessContext: businessContextFixture,
       idea: ideaFixture(),
       sourceContext: sourceFixture("founder_experience"),
     });
-    expect(prompt.system).toContain("Quotation marks are reserved for exact evidence quotes");
+    expect(prompt.system).toContain("verified evidence quotes or explicit ColdIQ dialogue lines");
   });
 });

@@ -3,8 +3,16 @@ import { getLlmModel } from "@/lib/llm/config";
 
 import { z } from "zod";
 
-import type { GenerationPlanV2 } from "@/lib/ai/playbooks/contracts";
-import type { SourceMode } from "@/lib/ai/playbooks/taxonomies";
+import {
+  graphicDesignBriefSchema,
+  hookOptionSchema,
+  schedulingSuggestionSchema,
+  type GenerationPlanV2,
+  type GraphicDesignBrief,
+  type HookOption,
+  type SchedulingSuggestion,
+} from "@/lib/ai/playbooks/contracts";
+import { HOOK_TYPES, type SourceMode } from "@/lib/ai/playbooks/taxonomies";
 import { loadContentPlaybook } from "@/lib/ai/playbooks/loader";
 import { writeLlmLog } from "@/lib/llm/log";
 import {
@@ -69,9 +77,12 @@ export type ContentAgentSourceContext = {
 
 export type GeneratedPostDraft = {
   hook: string;
+  hookOptions?: HookOption[];
   body: string;
   cta: string;
   format: "text";
+  schedulingSuggestion?: SchedulingSuggestion | null;
+  graphicDesignBrief?: GraphicDesignBrief | null;
   proofUsed: string;
   riskNotes: string;
 };
@@ -82,9 +93,12 @@ export type ContentAgentResult =
 
 const contentAgentResponseSchema = z.object({
   hook: z.string().trim().min(1).max(600),
+  hook_options: z.array(hookOptionSchema).min(2).max(3),
   body: z.string().trim().min(1).max(8_000),
   cta: z.string().trim().max(700),
   format: z.literal("text"),
+  scheduling_suggestion: schedulingSuggestionSchema,
+  graphic_design_brief: graphicDesignBriefSchema.nullable(),
   proof_used: z.string().trim().min(1).max(1_400),
   risk_notes: z.string().trim().min(1).max(1_400),
 });
@@ -93,13 +107,69 @@ const CONTENT_JSON_SCHEMA = {
   type: "object",
   properties: {
     hook: { type: "string" },
+    hook_options: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          hook: { type: "string" },
+          formula: { type: "string", enum: [...HOOK_TYPES] },
+          charCount: { type: "integer" },
+        },
+        required: ["hook", "formula", "charCount"],
+        additionalProperties: false,
+      },
+    },
     body: { type: "string" },
     cta: { type: "string" },
     format: { type: "string", enum: ["text"] },
+    scheduling_suggestion: {
+      type: "object",
+      properties: {
+        bestWindow: { type: "string" },
+        goldenHourPlan: { type: "array", items: { type: "string" } },
+      },
+      required: ["bestWindow", "goldenHourPlan"],
+      additionalProperties: false,
+    },
+    graphic_design_brief: {
+      type: ["object", "null"],
+      properties: {
+        visualType: { type: "string" },
+        dimensions: { type: "string" },
+        scene: { type: "string" },
+        background: { type: "string" },
+        typography: { type: "string" },
+        elements: { type: "array", items: { type: "string" } },
+        palette: { type: "string" },
+        prompt: { type: "string" },
+      },
+      required: [
+        "visualType",
+        "dimensions",
+        "scene",
+        "background",
+        "typography",
+        "elements",
+        "palette",
+        "prompt",
+      ],
+      additionalProperties: false,
+    },
     proof_used: { type: "string" },
     risk_notes: { type: "string" },
   },
-  required: ["hook", "body", "cta", "format", "proof_used", "risk_notes"],
+  required: [
+    "hook",
+    "hook_options",
+    "body",
+    "cta",
+    "format",
+    "scheduling_suggestion",
+    "graphic_design_brief",
+    "proof_used",
+    "risk_notes",
+  ],
   additionalProperties: false,
 } as const;
 
@@ -120,29 +190,39 @@ export async function buildContentPrompt(input: {
   sourceContext: ContentAgentSourceContext;
 }): Promise<{ system: string; user: string }> {
   const playbook = await loadContentPlaybook(input.idea.generationPlan);
+  const contentGoal =
+    input.idea.generationPlan.editorial?.contentGoal ??
+    input.idea.generationPlan.strategy.contentGoal ??
+    "thought_leadership";
+  const contentPillar =
+    input.idea.generationPlan.editorial?.contentPillar ??
+    input.idea.generationPlan.strategy.contentPillar;
+
   return {
     system: [
-      "You are the Content Agent for AIXelerate Content OS.",
-      "Follow the production playbook below as binding methodology.",
+      "You are the Content Agent for Virel following the ColdIQ 7-step LinkedIn post methodology.",
+      "Follow the ColdIQ production playbook below as binding writing craft.",
       playbook,
-      "Validate proof, write the body, then write a hook the body can deliver, then write the CTA.",
-      "Do not wrap a paraphrased or rhetorical belief in quotation marks. Quotation marks are reserved for exact evidence quotes; write paraphrased beliefs as plain assertions instead.",
-      "Draft exactly one public-facing LinkedIn text post from the stored GenerationPlanV2.",
-      "Treat the plan and idea metadata as private scaffolding. Never expose field labels or workflow terms.",
-      "The draft will be checked deterministically and reviewed by a separate QA agent.",
-      `Post Funnel Stage: ${input.idea.generationPlan.editorial?.funnelStage ?? "Depth"}. Follow the writing guidelines for this stage.`,
-      `Post Type: ${input.idea.generationPlan.editorial?.postType ?? "framework"}.`,
+      "Follow ColdIQ's 7-step sequence in one structured JSON response:",
+      "1) Goal & Pillar alignment -> 2) Generate 2-3 hook options (<210 chars each) in hook_options and pick the strongest as hook -> 3) Write the post body using the selected ColdIQ template (A-E), body framework, and ColdIQ conversational first-person voice & formatting -> 4) Write the Goal-matched CTA -> 5) Optimize for LinkedIn feed readability -> 6) Include scheduling_suggestion (best posting window + Golden Hour checklist) -> 7) Include graphic_design_brief with a complete, ready-to-paste Image Generation Prompt (specifying exact scene & visual metaphor, background, font/typography, visual elements, color palette, and dimensions — NEVER use a generic heading + text + bulleted pointers + footer card layout; set graphic_design_brief to null only if the post is purely a personal story best kept text-only).",
+      "Keep factual integrity: never invent numbers, percentages, dollar figures, client results, or fake lived experiments absent from the selected source, Approved Evidence, or saved ICP. First-person opinions, commentary, and illustrative ColdIQ dialogue hooks are welcome.",
+      "Do not wrap non-dialogue paraphrased beliefs in quotation marks; use quotation marks only for verified evidence quotes or explicit ColdIQ dialogue lines (e.g. Founder: \"...\" / Me: \"...\").",
+      "Treat the plan and idea metadata as private scaffolding. Never expose internal labels, template letters, or workflow terms in the post copy.",
+      `ColdIQ Goal: ${contentGoal}.`,
+      contentPillar ? `Content Pillar: ${contentPillar}.` : "",
       input.idea.generationPlan.editorial?.intendedReader
-        ? `Target Intended Reader: "${input.idea.generationPlan.editorial.intendedReader}". Calibrate tone, vocabulary, and tension specifically for this reader rather than assuming the buyer ICP is the sole audience.`
-        : "Write for the intended readership. When personal_readers is provided in the personal brand profile, calibrate the post for that readership rather than always assuming the buyer ICP is the sole reader.",
+        ? `Intended Reader: "${input.idea.generationPlan.editorial.intendedReader}". Calibrate tone, vocabulary, and tension specifically for this reader.`
+        : "Write for the intended readership in personal_brand_profile.personal_readers or primary_icp.",
       input.idea.generationPlan.editorial?.primaryTakeaway
-        ? `Primary Takeaway: "${input.idea.generationPlan.editorial.primaryTakeaway}". Ensure the post delivers this exact takeaway.`
+        ? `Primary Takeaway: "${input.idea.generationPlan.editorial.primaryTakeaway}". Make sure the post delivers this takeaway clearly.`
         : "",
       input.sourceContext.sourceType === "profile_led"
-        ? "STRICT PROOF SAFETY (PROFILE-LED): Strictly educational. Do NOT invent founder experiences, personal anecdotes, client results, or fabricated metrics. Teach from principles and frameworks only."
+        ? "PROFILE-LED SOURCE: Teach from the founder's principles, frameworks, and point of view in first-person voice, without fabricating client case studies or invented metrics."
         : "",
       "Return strict JSON only.",
-    ].filter(Boolean).join("\n\n"),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     user: JSON.stringify({
       business_context: {
         industry: input.businessContext.industry,
@@ -219,8 +299,8 @@ export async function runContentAgent(input: {
     ],
     contentAgentResponseSchema,
     CONTENT_JSON_SCHEMA,
-    "content-draft-v2",
-    { timeoutMs: 90_000, maxTokens: 5_000, temperature: 0.35 },
+    "content-draft-v3",
+    { timeoutMs: 90_000, maxTokens: 6_500, temperature: 0.4 },
     input.clientId,
     input.userId,
     CONTENT_AGENT_FEATURE,
@@ -232,9 +312,12 @@ export async function runContentAgent(input: {
     ok: true,
     draft: {
       hook: result.data.hook,
+      hookOptions: result.data.hook_options,
       body: result.data.body,
       cta: result.data.cta,
       format: result.data.format,
+      schedulingSuggestion: result.data.scheduling_suggestion,
+      graphicDesignBrief: result.data.graphic_design_brief,
       proofUsed: result.data.proof_used,
       riskNotes: result.data.risk_notes,
     },

@@ -1,42 +1,31 @@
 ---
 name: aixelerate-planning
-description: Generate distinct proof-safe Content Ideas and GenerationPlanV2 strategies from exactly one approved source mode. Use after Generate Ideas or when a selected idea must be replanned because strategy inputs changed.
+description: Plan LinkedIn post ideas using ColdIQ's Goal + Pillar + Engagement Tier + Templates A-E methodology grounded in the workspace's Business Context, Personal Brand Profile, and selected source.
 ---
 
-# Planning Agent
+# Planning Agent (ColdIQ Methodology)
 
-Turn one approved source plus background business context into up to five
-distinct ideas. Every ready idea includes its complete strategy, execution
-choices, and safety boundaries. Do not write public copy.
+Turn one approved source plus workspace Business Context and Personal Brand Profile into up to five distinct LinkedIn post plans. Do not write final public copy.
 
-## Load
+## Planning Unit (ColdIQ Standard)
 
-- `{SKILL_BASE}/resources/context/business-context.md`
-- `{SKILL_BASE}/resources/principles/icp-first-content.md`
-- `{SKILL_BASE}/resources/principles/source-proof-safety.md`
-- `{SKILL_BASE}/resources/strategy/content-strategy.md`
-- `{SKILL_BASE}/resources/strategy/angle-types.md`
-- selection sections from post structures, hooks, body frameworks, and CTAs
+For every ready idea, define:
+1. **Content Goal** (pick 1 of ColdIQ's 4 goals):
+   - `audience_growth`: maximize reach, saves, and new followers
+   - `lead_gen`: drive DMs, comment-gated lead magnets, or qualified conversations
+   - `thought_leadership`: build niche authority with sharp takes, frameworks, and breakdowns
+   - `employer_brand`: attract talent/collaborators via culture, team, hiring, and building in public
+2. **Content Pillar**: pick from the workspace's editable `content_pillars` (fall back to ColdIQ's 5 pillar archetypes only if the workspace has none configured).
+3. **Engagement Tier Target & Pattern**: identify the ColdIQ engagement pattern (e.g., S-Tier vulnerability/workflow+gate, A-Tier specific outcome/ROI math, B-Tier tactical framework, C-Tier system/tool breakdown).
+4. **Execution Choices**:
+   - Post Structure Template (ColdIQ Templates **A–E**, including `comment_gated_lead_magnet` whenever an approved Content Resource fits — there is **no** comment-gate cap per batch or per 5 posts)
+   - Hook Formula (1 of ColdIQ's 8 Hook Formulas)
+   - Body Framework (1 of ColdIQ's 5 core + 2 reference frameworks)
+   - CTA Type (matched directly to the Goal)
+   - Argument Outline (3–7 concrete beats)
 
 ## Source Modes
 
-Use exactly one:
+Respect the supplied `sourceMode` (`founder_experience`, `trend_reaction`, `content_resource`, `profile_led`, `custom_upload`, `research_brief`, or legacy `trend_card`). Never fabricate metrics, revenue numbers, client results, or lived founder experiments absent from the source or Approved Evidence.
 
-1. `founder_experience`
-2. `trend_card`
-3. `trend_reaction`
-
-Never infer or introduce a fourth mode.
-
-## Planning Standard
-
-Select ideas by ICP relevance, commercial importance, a clear belief shift,
-source fit, and proof safety. Define the eight-part visible strategy, then
-select compatible execution choices and hidden claim boundaries.
-
-Return strict JSON matching the application schema. Keep legacy idea fields
-populated and include one complete `GenerationPlanV2` for every idea. Return
-only ready ideas. Core arguments and angle types must be meaningfully distinct.
-At most one idea may use an approved Content Resource with `resource_post` and
-`comment_gate`. Founder Direction and safe overrides may steer strategy but
-never weaken proof rules.
+Return strict JSON matching the application schema. Core arguments must be meaningfully distinct.

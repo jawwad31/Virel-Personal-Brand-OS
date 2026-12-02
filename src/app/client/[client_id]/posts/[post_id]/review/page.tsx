@@ -3,13 +3,16 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarClock,
   ChevronRight,
   Clock,
   FileText,
   Globe,
+  Image as ImageIcon,
   LayoutTemplate,
   Repeat,
   ShieldCheck,
+  Sparkles,
   Target,
 } from "lucide-react";
 
@@ -18,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { BeliefShiftDisplay } from "@/components/shared/belief-shift-display";
 import { getReviewPost, type ReviewPostStatus } from "@/features/posts/review/queries";
+import { CopyPromptButton } from "@/features/posts/review/copy-prompt-button";
 import { PostDeleteButton } from "@/features/posts/review/post-delete-button";
 import { PostReviewActions } from "@/features/posts/review/post-review-actions";
 import { PublishHandoff } from "@/features/posts/review/publish-handoff";
@@ -31,7 +35,16 @@ import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
 import { breadcrumbLabel } from "@/lib/format/breadcrumb-label";
 import { formatUtcDate, formatUtcDateTime } from "@/lib/format/date";
 import { getServerUser } from "@/lib/supabase/session";
-import type { FormatRecommendation } from "@/lib/ai/playbooks/contracts";
+import type {
+  FormatRecommendation,
+  GraphicDesignBrief,
+  HookOption,
+  SchedulingSuggestion,
+} from "@/lib/ai/playbooks/contracts";
+import {
+  CONTENT_GOAL_LABELS,
+  POST_STRUCTURE_LABELS,
+} from "@/lib/ai/playbooks/taxonomies";
 import {
   QA_WARNING_LABELS,
   type QaWarningCode,
@@ -288,6 +301,135 @@ function FormatRecommendationCard({
   );
 }
 
+function HookOptionsCard({ options }: { options?: HookOption[] }) {
+  if (!options || options.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
+      <div className="flex items-center gap-2">
+        <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
+        <h3 className="text-small font-semibold text-near-black">
+          Hook Options (ColdIQ)
+        </h3>
+      </div>
+      <ul className="flex flex-col gap-2.5">
+        {options.map((option, index) => (
+          <li
+            key={index}
+            className="rounded-control border border-border-grey bg-soft-white p-3"
+          >
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <Badge variant="outline">
+                {option.formula.replace(/_/g, " ")}
+              </Badge>
+              <span className="font-mono text-caption text-muted-foreground">
+                {option.charCount} chars
+              </span>
+            </div>
+            <p className="whitespace-pre-line break-words text-small text-near-black">
+              {option.hook}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function GraphicDesignBriefCard({
+  brief,
+}: {
+  brief?: GraphicDesignBrief | null;
+}) {
+  if (!brief) return null;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
+          <h3 className="text-small font-semibold text-near-black">
+            Graphic Design Brief Prompt
+          </h3>
+        </div>
+        <CopyPromptButton text={brief.prompt} label="Copy prompt" />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="outline">{brief.visualType}</Badge>
+        <Badge variant="neutral">{brief.dimensions}</Badge>
+      </div>
+      <div className="rounded-control border border-border-grey bg-soft-white p-3">
+        <p className="mb-1 text-caption font-medium text-muted-foreground">
+          Ready-to-paste image prompt
+        </p>
+        <p className="whitespace-pre-wrap break-words text-small leading-relaxed text-near-black">
+          {brief.prompt}
+        </p>
+      </div>
+      <details className="group">
+        <summary className="cursor-pointer text-caption font-medium text-secondary-dark">
+          Visual direction breakdown
+        </summary>
+        <dl className="mt-2 flex flex-col gap-2 text-caption text-muted-foreground">
+          <div>
+            <dt className="font-medium text-near-black">Scene</dt>
+            <dd>{brief.scene}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-near-black">Background</dt>
+            <dd>{brief.background}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-near-black">Typography &amp; Font</dt>
+            <dd>{brief.typography}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-near-black">Palette</dt>
+            <dd>{brief.palette}</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-near-black">Elements</dt>
+            <dd>
+              <ul className="mt-1 list-disc pl-4">
+                {brief.elements.map((el, i) => (
+                  <li key={i}>{el}</li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </div>
+  );
+}
+
+function SchedulingGoldenHourCard({
+  suggestion,
+}: {
+  suggestion?: SchedulingSuggestion | null;
+}) {
+  if (!suggestion) return null;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-soft-white p-5">
+      <div className="flex items-center gap-2">
+        <CalendarClock aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
+        <h3 className="text-small font-semibold text-near-black">
+          Posting Window &amp; Golden Hour
+        </h3>
+      </div>
+      <p className="text-small font-medium text-near-black">
+        {suggestion.bestWindow}
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-caption text-muted-foreground">
+        {suggestion.goldenHourPlan.map((step, index) => (
+          <li key={index}>{step}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default async function PostReviewPage({
   params,
 }: {
@@ -360,14 +502,27 @@ export default async function PostReviewPage({
             <Badge variant={STATUS_BADGE_VARIANT[post.status]}>
               {STATUS_LABELS[post.status] ?? post.status}
             </Badge>
-            {post.funnelStage ? (
+            {post.contentGoal ? (
+              <Badge variant="outline" className="text-link border-brand-purple/30">
+                {CONTENT_GOAL_LABELS[post.contentGoal]}
+              </Badge>
+            ) : post.funnelStage ? (
               <Badge variant="outline" className="text-link border-brand-purple/30">
                 {post.funnelStage} Stage
               </Badge>
             ) : null}
-            {post.postType ? (
+            {post.postStructure ? (
+              <Badge variant="outline">
+                {POST_STRUCTURE_LABELS[post.postStructure]}
+              </Badge>
+            ) : post.postType ? (
               <Badge variant="outline">
                 {post.postType.replace(/_/g, " ")}
+              </Badge>
+            ) : null}
+            {typeof post.checklistScore === "number" ? (
+              <Badge variant="neutral">
+                ColdIQ {post.checklistScore}/13
               </Badge>
             ) : null}
             <span className="text-caption font-mono text-muted-foreground">
@@ -482,6 +637,9 @@ export default async function PostReviewPage({
             </div>
           ) : null}
 
+          <HookOptionsCard options={post.hookOptions} />
+          <GraphicDesignBriefCard brief={post.graphicDesignBrief} />
+          <SchedulingGoldenHourCard suggestion={post.schedulingSuggestion} />
           <BuyerBeliefShiftCard value={post.buyerBeliefShift} />
           <ProofNotesCard value={post.proofNotes} />
           <RiskNotesCard value={post.riskNotes} />

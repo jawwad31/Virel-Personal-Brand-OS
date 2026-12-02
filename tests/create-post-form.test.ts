@@ -73,7 +73,15 @@ describe("Create post screen", () => {
     expect(html).toContain("Single-use. This entry is used up once the post is drafted. Reuse is turned off.");
     expect(html).toContain('value="Rebuilt onboarding after losing 2 clients"');
     expect(html).toContain('value="A written 30-day plan beats a kickoff call."');
-    for (const label of ["Topic", "Instructions", "Intended reader", "Takeaway", "Pillar", "Post type", "Funnel stage"]) {
+    for (const label of [
+      "Topic",
+      "Instructions",
+      "Intended reader",
+      "Takeaway",
+      "Pillar",
+      "Post template (ColdIQ)",
+      "Content goal (ColdIQ)",
+    ]) {
       expect(html).toContain(label);
     }
   });
@@ -84,7 +92,7 @@ describe("Create post screen", () => {
     expect(html).not.toContain("Create a standalone post");
     expect(html).not.toContain("Create draft");
     // Label text only: "maxLength" is an HTML attribute, not a length picker.
-    expect(html).not.toMatch(/>\s*(Tone|Length|Hook|Template)/i);
+    expect(html).not.toMatch(/>\s*(Tone|Length|Hook)/i);
   });
 
   it("disables Draft post with the reason line when the person cannot draft", () => {

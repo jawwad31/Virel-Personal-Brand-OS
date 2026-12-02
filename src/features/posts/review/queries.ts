@@ -2,8 +2,20 @@ import "server-only";
 
 import {
   formatRecommendationSchema,
+  graphicDesignBriefSchema,
+  hookOptionSchema,
+  schedulingSuggestionSchema,
   type FormatRecommendation,
+  type GraphicDesignBrief,
+  type HookOption,
+  type SchedulingSuggestion,
 } from "@/lib/ai/playbooks/contracts";
+import {
+  CONTENT_GOALS,
+  POST_STRUCTURES,
+  type ContentGoal,
+  type PostStructure,
+} from "@/lib/ai/playbooks/taxonomies";
 import {
   parseQaWarningCodes,
   type QaWarningCode,
@@ -35,6 +47,12 @@ export type ReviewPost = {
   riskNotes: string | null;
   ctaIntent: string | null;
   formatRecommendation: FormatRecommendation | null;
+  hookOptions?: HookOption[];
+  schedulingSuggestion?: SchedulingSuggestion | null;
+  graphicDesignBrief?: GraphicDesignBrief | null;
+  checklistScore?: number | null;
+  contentGoal?: ContentGoal | null;
+  postStructure?: PostStructure | null;
   qaWarnings: QaWarningCode[];
   sourceContextUsed: unknown;
   status: ReviewPostStatus;
@@ -130,6 +148,54 @@ function parseFormatRecommendation(value: unknown): FormatRecommendation | null 
 function warningsFromQaResult(value: unknown): QaWarningCode[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   return parseQaWarningCodes((value as Record<string, unknown>).warnings);
+}
+
+function parseColdIqArtifacts(qaValue: unknown, sourceValue: unknown): {
+  hookOptions: HookOption[];
+  schedulingSuggestion: SchedulingSuggestion | null;
+  graphicDesignBrief: GraphicDesignBrief | null;
+  checklistScore: number | null;
+  contentGoal: ContentGoal | null;
+  postStructure: PostStructure | null;
+} {
+  const qaObj =
+    qaValue && typeof qaValue === "object" && !Array.isArray(qaValue)
+      ? (qaValue as Record<string, unknown>)
+      : null;
+  const srcObj =
+    sourceValue && typeof sourceValue === "object" && !Array.isArray(sourceValue)
+      ? (sourceValue as Record<string, unknown>)
+      : null;
+
+  const hooksParsed = hookOptionSchema.array().safeParse(qaObj?.hookOptions);
+  const schedParsed = schedulingSuggestionSchema.safeParse(qaObj?.schedulingSuggestion);
+  const briefParsed = graphicDesignBriefSchema.safeParse(qaObj?.graphicDesignBrief);
+  const score =
+    typeof qaObj?.checklistScore === "number" &&
+    Number.isInteger(qaObj.checklistScore) &&
+    qaObj.checklistScore >= 0 &&
+    qaObj.checklistScore <= 13
+      ? qaObj.checklistScore
+      : null;
+  const goal =
+    typeof srcObj?.content_goal === "string" &&
+    (CONTENT_GOALS as readonly string[]).includes(srcObj.content_goal)
+      ? (srcObj.content_goal as ContentGoal)
+      : null;
+  const structure =
+    typeof srcObj?.post_structure === "string" &&
+    (POST_STRUCTURES as readonly string[]).includes(srcObj.post_structure)
+      ? (srcObj.post_structure as PostStructure)
+      : null;
+
+  return {
+    hookOptions: hooksParsed.success ? hooksParsed.data : [],
+    schedulingSuggestion: schedParsed.success ? schedParsed.data : null,
+    graphicDesignBrief: briefParsed.success ? briefParsed.data : null,
+    checklistScore: score,
+    contentGoal: goal,
+    postStructure: structure,
+  };
 }
 
 function splitPost(value: string): { hook: string | null; body: string | null } {
@@ -321,6 +387,7 @@ export async function getReviewPost(
 
   const split = splitPost(row.final_post);
   const names = await actorNames([row.approved_by, row.last_edited_by]);
+  const coldiq = parseColdIqArtifacts(row.qa_result, row.source_context_used);
 
   return {
     ok: true,
@@ -338,6 +405,7 @@ export async function getReviewPost(
       formatRecommendation: parseFormatRecommendation(
         row.format_recommendation,
       ),
+      ...coldiq,
       qaWarnings: warningsFromQaResult(row.qa_result),
       sourceContextUsed: row.source_context_used,
       status: row.status,

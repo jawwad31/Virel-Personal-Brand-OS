@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { FUNNEL_STAGES, POST_TYPES } from "@/lib/ai/playbooks/taxonomies";
+import {
+  CONTENT_GOALS,
+  FUNNEL_STAGES,
+  POST_STRUCTURES,
+  POST_TYPES,
+} from "@/lib/ai/playbooks/taxonomies";
 
 // Standalone sources are supplied in full, never silently shortened to fit.
 export const STANDALONE_SOURCE_MAX_BYTES = 128_000;
@@ -39,6 +44,8 @@ export const standaloneBriefSchema = z.object({
   source: sourceSchema,
   topic: z.string().trim().min(3).max(500),
   instructions: z.string().max(4000).default(""),
+  contentGoal: z.enum(CONTENT_GOALS).optional(),
+  postStructure: z.enum(POST_STRUCTURES).optional(),
   postType: z.enum(POST_TYPES).optional(),
   funnelStage: z.enum(FUNNEL_STAGES).optional(),
   intendedReader: z.string().trim().max(500).default(""),
