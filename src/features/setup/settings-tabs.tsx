@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedNavigation } from "@/components/ui/segmented-navigation";
 
-export type SettingsTabId = "business" | "documents" | "team" | "logs";
+export type SettingsTabId = "business" | "documents" | "visuals" | "team" | "logs";
 
 export type SettingsTab = {
   id: SettingsTabId;

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { FileText } from "lucide-react";
+import { FileText, Palette } from "lucide-react";
 
 import {
   Card,
@@ -24,6 +24,8 @@ import { OperationalLogsPanel } from "@/features/setup/operational-logs-panel";
 import { getOperationalLogs } from "@/features/setup/operational-logs-queries";
 import { DocumentManager } from "@/features/documents/document-manager";
 import { listClientDocuments } from "@/features/documents/service";
+import { VisualReferenceLibrary } from "@/features/visual-references/visual-reference-library";
+import { listVisualReferences } from "@/features/visual-references/service";
 import {
   canRoleManageClientUsers,
   canRoleViewOperationalLogs,
@@ -83,6 +85,27 @@ export default async function SetupPage({
                 </Card>
               ),
             },
+            {
+              id: "visuals",
+              label: "Visual references",
+              content: (
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center gap-2">
+                      <Palette aria-hidden="true" className="h-5 w-5 text-link" />
+                      <CardTitle>Visual Reference Library</CardTitle>
+                    </div>
+                    <CardDescription>
+                      Upload graphics whose style and visual storytelling you want Virel&apos;s Step 7
+                      Graphic Design Brief prompts to emulate — without repeating generic bulleted box cards.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <VisualReferencesSection clientId={clientId} role={role} />
+                  </CardContent>
+                </Card>
+              ),
+            },
             ...(canRoleManageClientUsers(role)
               ? [{
                   id: "team" as const,
@@ -127,6 +150,27 @@ async function DocumentsSection({
 }) {
   const docs = await listClientDocuments(clientId);
   return <DocumentManager clientId={clientId} role={role} documents={docs} />;
+}
+
+async function VisualReferencesSection({
+  clientId,
+  role,
+}: {
+  clientId: string;
+  role: NonNullable<Awaited<ReturnType<typeof getCurrentUserRoleForClient>>>;
+}) {
+  const result = await listVisualReferences(clientId);
+  if (!result.ok) {
+    return <ListError />;
+  }
+  return (
+    <VisualReferenceLibrary
+      clientId={clientId}
+      role={role}
+      initialReferences={result.references}
+      tableUnavailable={result.tableUnavailable}
+    />
+  );
 }
 
 async function TeamAccessList({ clientId }: { clientId: string }) {

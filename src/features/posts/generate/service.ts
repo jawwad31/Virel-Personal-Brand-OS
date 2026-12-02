@@ -54,6 +54,7 @@ import {
   type QaWarningCode,
 } from "@/lib/ai/playbooks/qa-warnings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getActiveVisualReferenceStyles } from "@/features/visual-references/service";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
 import { isMissingTableError } from "@/lib/supabase/schema-errors";
@@ -1135,12 +1136,17 @@ export async function produceReviewedPost(input: {
     selectedResource,
   };
   if (input.shouldContinue && !(await input.shouldContinue())) return { ok: false, failure: GENERIC_FAILURE };
+  const visualReferences = await getActiveVisualReferenceStyles(
+    createAdminClient(),
+    input.clientId,
+  );
   const agentResult = await runContentAgent({
     clientId: input.clientId,
     userId: input.userId,
     businessContext: input.businessContext,
     idea: contentIdeaContext,
     sourceContext,
+    visualReferences,
   });
 
   if (!agentResult.ok) {

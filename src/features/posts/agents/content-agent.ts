@@ -14,6 +14,7 @@ import {
 } from "@/lib/ai/playbooks/contracts";
 import { HOOK_TYPES, type SourceMode } from "@/lib/ai/playbooks/taxonomies";
 import { loadContentPlaybook } from "@/lib/ai/playbooks/loader";
+import type { VisualStyleCardPromptItem } from "@/features/visual-references/schemas";
 import { writeLlmLog } from "@/lib/llm/log";
 import {
   getOpenRouterConfig,
@@ -188,6 +189,7 @@ export async function buildContentPrompt(input: {
   businessContext: ContentAgentBusinessContext;
   idea: ContentAgentIdeaContext;
   sourceContext: ContentAgentSourceContext;
+  visualReferences?: VisualStyleCardPromptItem[];
 }): Promise<{ system: string; user: string }> {
   const playbook = await loadContentPlaybook(input.idea.generationPlan);
   const contentGoal =
@@ -197,6 +199,7 @@ export async function buildContentPrompt(input: {
   const contentPillar =
     input.idea.generationPlan.editorial?.contentPillar ??
     input.idea.generationPlan.strategy.contentPillar;
+  const visualReferences = input.visualReferences ?? [];
 
   return {
     system: [
@@ -205,6 +208,9 @@ export async function buildContentPrompt(input: {
       playbook,
       "Follow ColdIQ's 7-step sequence in one structured JSON response:",
       "1) Goal & Pillar alignment -> 2) Generate 2-3 hook options (<210 chars each) in hook_options and pick the strongest as hook -> 3) Write the post body using the selected ColdIQ template (A-E), body framework, and ColdIQ conversational first-person voice & formatting -> 4) Write the Goal-matched CTA -> 5) Optimize for LinkedIn feed readability -> 6) Include scheduling_suggestion (best posting window + Golden Hour checklist) -> 7) Include graphic_design_brief with a complete, ready-to-paste Image Generation Prompt (specifying exact scene & visual metaphor, background, font/typography, visual elements, color palette, and dimensions — NEVER use a generic heading + text + bulleted pointers + footer card layout; set graphic_design_brief to null only if the post is purely a personal story best kept text-only).",
+      visualReferences.length > 0
+        ? "VISUAL REFERENCE LIBRARY ACTIVE: Inspect visual_reference_library in the user JSON. Choose the ONE style card whose layoutArchetype and bestForPostTypes best fit this post's core idea, then borrow its background texture, typography feel, palette, spacing, and visual craft to compose a fresh, bespoke scene in graphic_design_brief (never clone old text or revert to generic heading + bulleted pointers + footer cards)."
+        : "",
       "Keep factual integrity: never invent numbers, percentages, dollar figures, client results, or fake lived experiments absent from the selected source, Approved Evidence, or saved ICP. First-person opinions, commentary, and illustrative ColdIQ dialogue hooks are welcome.",
       "Do not wrap non-dialogue paraphrased beliefs in quotation marks; use quotation marks only for verified evidence quotes or explicit ColdIQ dialogue lines (e.g. Founder: \"...\" / Me: \"...\").",
       "Treat the plan and idea metadata as private scaffolding. Never expose internal labels, template letters, or workflow terms in the post copy.",
@@ -264,6 +270,9 @@ export async function buildContentPrompt(input: {
       },
       generation_plan: input.idea.generationPlan,
       selected_source: input.sourceContext,
+      ...(visualReferences.length > 0
+        ? { visual_reference_library: visualReferences }
+        : {}),
     }),
   };
 }
@@ -274,6 +283,7 @@ export async function runContentAgent(input: {
   businessContext: ContentAgentBusinessContext;
   idea: ContentAgentIdeaContext;
   sourceContext: ContentAgentSourceContext;
+  visualReferences?: VisualStyleCardPromptItem[];
 }): Promise<ContentAgentResult> {
   const config = getOpenRouterConfig("LLM_CONTENT_MODEL");
 
