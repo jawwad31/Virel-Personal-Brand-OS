@@ -54,6 +54,7 @@ import {
   type QaWarningCode,
 } from "@/lib/ai/playbooks/qa-warnings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { visualDesignSystemSchema } from "@/features/setup/schemas";
 import { getActiveVisualReferenceStyles } from "@/features/visual-references/service";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
@@ -111,6 +112,7 @@ type ClientContextRow = {
   voice_guide?: string | null;
   boundaries?: string | null;
   business_mentions?: string | null;
+  visual_design_system?: unknown;
   profile_revision?: number | null;
 };
 
@@ -294,6 +296,9 @@ function toBusinessContext(row: ClientContextRow): ContentAgentBusinessContext {
     voiceGuide: row.voice_guide ?? null,
     boundaries: row.boundaries ?? null,
     businessMentions: row.business_mentions ?? null,
+    visualDesignSystem: visualDesignSystemSchema.safeParse(row.visual_design_system ?? {}).success
+      ? visualDesignSystemSchema.parse(row.visual_design_system ?? {})
+      : null,
     profileRevision: typeof row.profile_revision === "number" ? row.profile_revision : 1,
   };
 }
@@ -412,17 +417,26 @@ export async function getBusinessContext(
   admin: AdminClient,
   clientId: string,
 ): Promise<ContentAgentBusinessContext | null> {
-  const { data, error } = await admin
+  const baseSelect =
+    "industry, business_description, primary_icp, main_offer, approved_proof, banned_topics, founder_voice_sample, founder_voice_examples, phrases_to_use, phrases_to_avoid, audience_understanding, pain_points, commercial_details, delivery_approach, business_positioning, questions_and_doubts, founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, voice_guide, boundaries, business_mentions, profile_revision";
+  let res = await admin
     .from("clients")
-    .select(
-      "industry, business_description, primary_icp, main_offer, approved_proof, banned_topics, founder_voice_sample, founder_voice_examples, phrases_to_use, phrases_to_avoid, audience_understanding, pain_points, commercial_details, delivery_approach, business_positioning, questions_and_doubts, founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, voice_guide, boundaries, business_mentions, profile_revision",
-    )
+    .select(`${baseSelect}, visual_design_system`)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientContextRow>();
 
-  if (error || !data) return null;
-  return toBusinessContext(data);
+  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
+    res = await admin
+      .from("clients")
+      .select(baseSelect)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientContextRow>();
+  }
+
+  if (res.error || !res.data) return null;
+  return toBusinessContext(res.data);
 }
 
 export async function getApprovedPlanningResources(

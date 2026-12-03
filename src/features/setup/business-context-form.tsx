@@ -3,8 +3,8 @@
 import {
   Building2,
   Mic,
+  Palette,
   ShieldAlert,
-  Target,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -34,34 +34,21 @@ import {
 } from "./schemas";
 
 type TabId =
-  | "business_profile"
-  | "business_icp"
   | "personal_profile"
   | "personal_voice"
+  | "visual_design"
+  | "company_adjacency"
   | "guardrails";
 
 const TABS: SegmentedNavigationItem<TabId>[] = [
-  { id: "business_profile", label: "Business Profile", icon: Building2 },
-  { id: "business_icp", label: "ICP & Offer", icon: Target },
   { id: "personal_profile", label: "Personal Brand", icon: User },
   { id: "personal_voice", label: "Voice & Style", icon: Mic },
+  { id: "visual_design", label: "Visual & Design System", icon: Palette },
+  { id: "company_adjacency", label: "Company & Offer", icon: Building2 },
   { id: "guardrails", label: "Guardrails & Proof", icon: ShieldAlert },
 ];
 
 const FIELD_TABS: Record<keyof BusinessContextFormInput, TabId> = {
-  name: "business_profile",
-  industry: "business_profile",
-  businessDescription: "business_profile",
-  deliveryApproach: "business_profile",
-  businessPositioning: "business_profile",
-
-  primaryIcp: "business_icp",
-  audienceUnderstanding: "business_icp",
-  painPoints: "business_icp",
-  mainOffer: "business_icp",
-  commercialDetails: "business_icp",
-  questionsAndDoubts: "business_icp",
-
   founderName: "personal_profile",
   roleAndWork: "personal_profile",
   personalPositioning: "personal_profile",
@@ -83,10 +70,28 @@ const FIELD_TABS: Record<keyof BusinessContextFormInput, TabId> = {
   voiceExample3Text: "personal_voice",
   voiceExample3Url: "personal_voice",
 
+  designColorPalette: "visual_design",
+  designBackgroundTheme: "visual_design",
+  designTypography: "visual_design",
+  designVisualAesthetic: "visual_design",
+  designAvoidVisuals: "visual_design",
+
+  name: "company_adjacency",
+  industry: "company_adjacency",
+  businessDescription: "company_adjacency",
+  deliveryApproach: "company_adjacency",
+  businessPositioning: "company_adjacency",
+  primaryIcp: "company_adjacency",
+  audienceUnderstanding: "company_adjacency",
+  painPoints: "company_adjacency",
+  mainOffer: "company_adjacency",
+  commercialDetails: "company_adjacency",
+  questionsAndDoubts: "company_adjacency",
+  businessMentions: "company_adjacency",
+
   approvedProof: "guardrails",
   bannedTopics: "guardrails",
   boundaries: "guardrails",
-  businessMentions: "guardrails",
 };
 
 function toLines(values: string[] | undefined) {
@@ -123,6 +128,7 @@ function FieldBlock({
   rows,
   maxLength,
   required,
+  placeholder,
   helperText,
   readOnly,
   error,
@@ -135,6 +141,7 @@ function FieldBlock({
   rows?: number;
   maxLength: number;
   required?: boolean;
+  placeholder?: string;
   helperText?: string;
   readOnly: boolean;
   error?: string;
@@ -155,6 +162,7 @@ function FieldBlock({
           name={name}
           rows={rows}
           defaultValue={value}
+          placeholder={placeholder}
           maxLength={maxLength}
           required={required}
           className={cn(error && "border-danger focus-visible:ring-danger/50")}
@@ -165,6 +173,7 @@ function FieldBlock({
           name={name}
           type={type}
           defaultValue={value}
+          placeholder={placeholder}
           maxLength={maxLength}
           required={required}
           className={cn(error && "border-danger focus-visible:ring-danger/50")}
@@ -190,7 +199,7 @@ export function BusinessContextForm({
   role: EffectiveClientRole;
   context: ClientBusinessContext;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>("business_profile");
+  const [activeTab, setActiveTab] = useState<TabId>("personal_profile");
   const [state, formAction, isPending] = useActionState(
     saveBusinessContextAction.bind(null, clientId),
     initialState,
@@ -244,7 +253,7 @@ export function BusinessContextForm({
             Profile Revision #{context.profileRevision}
           </span>
           <span className="text-caption text-muted-foreground">
-            Two distinct context profiles for Virel
+            Personal-brand-first context (company &amp; offer act as brand adjacency)
           </span>
         </div>
       </div>
@@ -257,220 +266,89 @@ export function BusinessContextForm({
 
       <SegmentedNavigation items={TABS} activeId={activeTab} onChange={setActiveTab} />
 
-      {/* Tab 1: Business Profile */}
-      <div hidden={activeTab !== "business_profile"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={Building2}
-          title="Business Profile"
-          description="The core company identity, industry description, and delivery approach."
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FieldBlock
-            label="Business name"
-            name="name"
-            value={context.name}
-            maxLength={200}
-            required
-            readOnly={isReadOnly}
-            error={validationErrors.name}
-          />
-          <FieldBlock
-            label="Industry"
-            name="industry"
-            value={context.industry ?? ""}
-            maxLength={200}
-            readOnly={isReadOnly}
-            error={validationErrors.industry}
-          />
-        </div>
-        <FieldBlock
-          label="Business description"
-          name="businessDescription"
-          value={context.businessDescription ?? ""}
-          as="textarea"
-          rows={4}
-          maxLength={4_000}
-          helperText="Complete description of what the business does."
-          readOnly={isReadOnly}
-          error={validationErrors.businessDescription}
-        />
-        <FieldBlock
-          label="Delivery approach"
-          name="deliveryApproach"
-          value={context.deliveryApproach ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Process, methodology, or delivery method (no forced framework)."
-          readOnly={isReadOnly}
-          error={validationErrors.deliveryApproach}
-        />
-        <FieldBlock
-          label="Business positioning"
-          name="businessPositioning"
-          value={context.businessPositioning ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Alternatives buyers consider and key business differentiators."
-          readOnly={isReadOnly}
-          error={validationErrors.businessPositioning}
-        />
-      </div>
-
-      {/* Tab 2: ICP & Offer */}
-      <div hidden={activeTab !== "business_icp"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={Target}
-          title="Primary Buyer ICP & Commercial Offer"
-          description="Detailed target audience understanding, problems, and commercial offer specifics."
-        />
-        <FieldBlock
-          label="Primary buyer ICP"
-          name="primaryIcp"
-          value={context.primaryIcp ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Roles, industries, geography, seniority, company size, department."
-          readOnly={isReadOnly}
-          error={validationErrors.primaryIcp}
-        />
-        <FieldBlock
-          label="Audience understanding"
-          name="audienceUnderstanding"
-          value={context.audienceUnderstanding ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="What buyers care about, struggle with, value, and distrust."
-          readOnly={isReadOnly}
-          error={validationErrors.audienceUnderstanding}
-        />
-        <FieldBlock
-          label="Pain points"
-          name="painPoints"
-          value={context.painPoints ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Problem and consequences; optional frequency and urgency."
-          readOnly={isReadOnly}
-          error={validationErrors.painPoints}
-        />
-        <FieldBlock
-          label="Main offer"
-          name="mainOffer"
-          value={context.mainOffer ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Service/product, deliverables, delivery method, inclusions."
-          readOnly={isReadOnly}
-          error={validationErrors.mainOffer}
-        />
-        <FieldBlock
-          label="Commercial details (optional)"
-          name="commercialDetails"
-          value={context.commercialDetails ?? ""}
-          as="textarea"
-          rows={2}
-          maxLength={2_000}
-          helperText="Optional pricing ranges, guarantees, or exclusions."
-          readOnly={isReadOnly}
-          error={validationErrors.commercialDetails}
-        />
-        <FieldBlock
-          label="Questions and doubts (optional)"
-          name="questionsAndDoubts"
-          value={context.questionsAndDoubts ?? ""}
-          as="textarea"
-          rows={2}
-          maxLength={2_000}
-          helperText="Common questions, reservations, or objections from buyers."
-          readOnly={isReadOnly}
-          error={validationErrors.questionsAndDoubts}
-        />
-      </div>
-
-      {/* Tab 3: Personal Brand */}
+      {/* Tab 1 (Default): Personal Brand */}
       <div hidden={activeTab !== "personal_profile"} className="flex flex-col gap-4">
         <SectionIntro
           icon={User}
-          title="Personal-Brand Profile"
-          description="Positioning, role, intended readers (beyond buyer ICP), content pillars, and core principles."
+          title="Personal Brand (Primary Identity)"
+          description="Who you are, the intellectual territory you own, your audience layers, content pillars, and practitioner principles."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FieldBlock
-            label="Name / Persona"
+            label="Founder / Personal Brand Name"
             name="founderName"
             value={context.founderName ?? ""}
+            placeholder="e.g. Jawad"
             maxLength={200}
             readOnly={isReadOnly}
             error={validationErrors.founderName}
           />
           <FieldBlock
-            label="Role and work"
+            label="Role & Practitioner Background"
             name="roleAndWork"
             value={context.roleAndWork ?? ""}
+            placeholder="e.g. Marketing systems practitioner, automation builder, agency operator"
             maxLength={2_000}
-            helperText="What you personally do, build, manage, or advise on."
+            helperText="What you personally build, test, manage, and operate."
             readOnly={isReadOnly}
             error={validationErrors.roleAndWork}
           />
         </div>
         <FieldBlock
-          label="Expertise & personal positioning"
+          label="Core Positioning & Intellectual Territory"
           name="personalPositioning"
           value={context.personalPositioning ?? ""}
           as="textarea"
           rows={3}
           maxLength={2_000}
-          helperText="Subjects you want to be associated with and why readers should follow."
+          placeholder="e.g. MARKETING × AI × AUTOMATION — Practitioner + Operator + Systems Thinker (tool-agnostic)."
+          helperText="The worldview you want to be known for and why peers/operators follow you."
           readOnly={isReadOnly}
           error={validationErrors.personalPositioning}
         />
         <FieldBlock
-          label="Intended personal readers"
+          label="Audience Architecture (Core / Adjacent / Discovery)"
           name="personalReaders"
           value={context.personalReaders ?? ""}
           as="textarea"
           rows={3}
           maxLength={2_000}
-          helperText="Target readership: practitioners, peers, operators, or buyers. AI can draft for these readers instead of solely substituting buyer ICP."
+          helperText="Practitioners, peers, founders, and broader discovery readers (broader than just company buyers)."
           readOnly={isReadOnly}
           error={validationErrors.personalReaders}
         />
         <FieldBlock
-          label="Content pillars"
+          label="Content Pillars (one per line)"
           name="contentPillars"
           value={toLines(context.contentPillars)}
           as="textarea"
-          rows={3}
+          rows={5}
           maxLength={2_000}
-          helperText="Recurring topics, themes, and boundaries. One per line."
+          placeholder={"Performance Marketing\nCreative Strategy & AI Advertising\nAI & Emerging Technology\nAutomation & Business Systems\nCRM, Customer Journey & AI Agents"}
+          helperText="Durable disciplines your personal brand covers. Used across Post Planning and Standalone Creation."
           readOnly={isReadOnly}
           error={validationErrors.contentPillars}
         />
         <FieldBlock
-          label="Principles & approved beliefs (optional)"
+          label="Operating Principles & Core Beliefs"
           name="principles"
           value={context.principles ?? ""}
           as="textarea"
           rows={3}
           maxLength={2_000}
-          helperText="Approved beliefs, strong points of view, and industry disagreements."
+          placeholder="e.g. Principle → Strategy → System → Workflow → Tool. Practitioner-first: what actually happens in practice."
+          helperText="Approved beliefs, practitioner worldview, and strong industry points of view."
           readOnly={isReadOnly}
           error={validationErrors.principles}
         />
       </div>
 
-      {/* Tab 4: Voice & Style */}
+      {/* Tab 2: Voice & Style */}
       <div hidden={activeTab !== "personal_voice"} className="flex flex-col gap-5">
         <SectionIntro
           icon={Mic}
           title="Voice & Writing Style"
-          description="Calibrate style, tone, phrases, and reference samples."
+          description="Calibrate tone, cadence, phrases, and style-only reference samples."
         />
         <FieldBlock
           label="Voice style guide"
@@ -479,18 +357,18 @@ export function BusinessContextForm({
           as="textarea"
           rows={4}
           maxLength={4_000}
-          helperText="Style preferences, cadence, formatting guidelines, or externally prepared guide."
+          helperText="Style preferences, cadence, and formatting guidelines."
           readOnly={isReadOnly}
           error={validationErrors.voiceGuide}
         />
         <FieldBlock
-          label="Writing sample"
+          label="Your writing sample"
           name="founderVoiceSample"
           value={context.founderVoiceSample ?? ""}
           as="textarea"
           rows={4}
           maxLength={4_000}
-          helperText="A representative post or excerpt written in the authentic voice."
+          helperText="A representative post written in your authentic voice."
           readOnly={isReadOnly}
           error={validationErrors.founderVoiceSample}
         />
@@ -562,12 +440,220 @@ export function BusinessContextForm({
         </div>
       </div>
 
+      {/* Tab 3 (NEW): Visual & Design System */}
+      <div hidden={activeTab !== "visual_design"} className="flex flex-col gap-4">
+        <SectionIntro
+          icon={Palette}
+          title="Visual & Design System"
+          description="Your brand colors, background theme, typography, and visual rules — injected directly into every Step 7 Graphic Design Brief prompt alongside your Visual Reference Library."
+        />
+        <FieldBlock
+          label="Color palette & hex codes"
+          name="designColorPalette"
+          value={context.visualDesignSystem.colorPalette}
+          as="textarea"
+          rows={3}
+          maxLength={1_000}
+          placeholder="e.g. Base canvas: warm off-white #FAF9F6; Primary ink: deep charcoal #1A1A1E; Primary accent: signal orange #F5A623; Secondary muted slate: #64748B."
+          helperText="Exact hex codes and how primary/accent colors should be balanced."
+          readOnly={isReadOnly}
+          error={validationErrors.designColorPalette}
+        />
+        <FieldBlock
+          label="Background & canvas theme"
+          name="designBackgroundTheme"
+          value={context.visualDesignSystem.backgroundTheme}
+          maxLength={600}
+          placeholder="e.g. Warm matte editorial paper / clean off-white canvas with soft studio daylight (or dark obsidian #0B0D12)"
+          helperText="Preferred background mood, lighting, and light vs. dark mode."
+          readOnly={isReadOnly}
+          error={validationErrors.designBackgroundTheme}
+        />
+        <FieldBlock
+          label="Typography & font direction"
+          name="designTypography"
+          value={context.visualDesignSystem.typography}
+          as="textarea"
+          rows={2}
+          maxLength={800}
+          placeholder="e.g. Bold geometric sans-serif headlines (Inter / Sora / Neue Haas Grotesk) + crisp monospace micro-labels (JetBrains Mono)."
+          helperText="Font pairing, weight, and label styling."
+          readOnly={isReadOnly}
+          error={validationErrors.designTypography}
+        />
+        <FieldBlock
+          label="Visual aesthetic & art direction"
+          name="designVisualAesthetic"
+          value={context.visualDesignSystem.visualAesthetic}
+          as="textarea"
+          rows={3}
+          maxLength={1_500}
+          placeholder="e.g. Clean editorial illustrations, tactile physical metaphors, crisp system architecture diagrams, generous negative space, mobile-first legibility."
+          helperText="Overall visual personality and illustration/diagram styles you love."
+          readOnly={isReadOnly}
+          error={validationErrors.designVisualAesthetic}
+        />
+        <FieldBlock
+          label="Visual patterns to avoid"
+          name="designAvoidVisuals"
+          value={context.visualDesignSystem.avoidVisuals}
+          as="textarea"
+          rows={2}
+          maxLength={1_000}
+          placeholder="e.g. Generic heading + text + bulleted pointers + footer box cards, neon AI brain clichés, cheesy stock photos, watermarks, cluttered slides."
+          helperText="Hard negative rules appended to every Graphic Design Brief prompt."
+          readOnly={isReadOnly}
+          error={validationErrors.designAvoidVisuals}
+        />
+      </div>
+
+      {/* Tab 4: Company & Offer (Adjacency) */}
+      <div hidden={activeTab !== "company_adjacency"} className="flex flex-col gap-4">
+        <SectionIntro
+          icon={Building2}
+          title="Company & Offer (Brand Adjacency)"
+          description="Operating context for your company (e.g. Avelune Collective). Used as proof, lessons, and natural brand adjacency — not to turn your personal feed into a company sales page."
+        />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldBlock
+            label="Company / Workspace name"
+            name="name"
+            value={context.name}
+            maxLength={200}
+            required
+            readOnly={isReadOnly}
+            error={validationErrors.name}
+          />
+          <FieldBlock
+            label="Industry"
+            name="industry"
+            value={context.industry ?? ""}
+            maxLength={200}
+            readOnly={isReadOnly}
+            error={validationErrors.industry}
+          />
+        </div>
+        <FieldBlock
+          label="What the company does"
+          name="businessDescription"
+          value={context.businessDescription ?? ""}
+          as="textarea"
+          rows={3}
+          maxLength={4_000}
+          helperText="Concise summary of the business and operating work."
+          readOnly={isReadOnly}
+          error={validationErrors.businessDescription}
+        />
+        <FieldBlock
+          label="How to mention the company (Brand Adjacency rules)"
+          name="businessMentions"
+          value={context.businessMentions ?? ""}
+          as="textarea"
+          rows={3}
+          maxLength={2_000}
+          placeholder="e.g. Mention Avelune naturally as operating lessons, SOPs, and behind-the-scenes systems — never as constant sales pitches."
+          helperText="When and how referencing your company or commercial offer is appropriate."
+          readOnly={isReadOnly}
+          error={validationErrors.businessMentions}
+        />
+        <FieldBlock
+          label="Core buyer ICP"
+          name="primaryIcp"
+          value={context.primaryIcp ?? ""}
+          as="textarea"
+          rows={2}
+          maxLength={2_000}
+          helperText="Who buys the company's offer (used when drafting Commercial / Lead Gen posts)."
+          readOnly={isReadOnly}
+          error={validationErrors.primaryIcp}
+        />
+        <FieldBlock
+          label="Main offer & key pain points"
+          name="mainOffer"
+          value={context.mainOffer ?? ""}
+          as="textarea"
+          rows={2}
+          maxLength={2_000}
+          helperText="Core service/product and deliverables."
+          readOnly={isReadOnly}
+          error={validationErrors.mainOffer}
+        />
+        <FieldBlock
+          label="Buyer pain points"
+          name="painPoints"
+          value={context.painPoints ?? ""}
+          as="textarea"
+          rows={2}
+          maxLength={2_000}
+          readOnly={isReadOnly}
+          error={validationErrors.painPoints}
+        />
+
+        <details className="rounded-control border border-border-subtle bg-soft-white p-3.5">
+          <summary className="cursor-pointer text-small font-medium text-near-black">
+            Optional deeper company &amp; commercial details
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <FieldBlock
+              label="Delivery approach"
+              name="deliveryApproach"
+              value={context.deliveryApproach ?? ""}
+              as="textarea"
+              rows={2}
+              maxLength={2_000}
+              readOnly={isReadOnly}
+              error={validationErrors.deliveryApproach}
+            />
+            <FieldBlock
+              label="Business positioning"
+              name="businessPositioning"
+              value={context.businessPositioning ?? ""}
+              as="textarea"
+              rows={2}
+              maxLength={2_000}
+              readOnly={isReadOnly}
+              error={validationErrors.businessPositioning}
+            />
+            <FieldBlock
+              label="Audience understanding (optional)"
+              name="audienceUnderstanding"
+              value={context.audienceUnderstanding ?? ""}
+              as="textarea"
+              rows={2}
+              maxLength={2_000}
+              readOnly={isReadOnly}
+              error={validationErrors.audienceUnderstanding}
+            />
+            <FieldBlock
+              label="Commercial details (optional)"
+              name="commercialDetails"
+              value={context.commercialDetails ?? ""}
+              as="textarea"
+              rows={2}
+              maxLength={2_000}
+              readOnly={isReadOnly}
+              error={validationErrors.commercialDetails}
+            />
+            <FieldBlock
+              label="Buyer questions & doubts (optional)"
+              name="questionsAndDoubts"
+              value={context.questionsAndDoubts ?? ""}
+              as="textarea"
+              rows={2}
+              maxLength={2_000}
+              readOnly={isReadOnly}
+              error={validationErrors.questionsAndDoubts}
+            />
+          </div>
+        </details>
+      </div>
+
       {/* Tab 5: Guardrails & Proof */}
       <div hidden={activeTab !== "guardrails"} className="flex flex-col gap-4">
         <SectionIntro
           icon={ShieldAlert}
           title="Guardrails, Proof & Boundaries"
-          description="Factual evidence boundary, sensitive personal topics, and banned subjects."
+          description="Approved factual proof, what the personal brand must never become, and banned subjects."
         />
         <FieldBlock
           label="Approved proof & evidence notes"
@@ -581,37 +667,27 @@ export function BusinessContextForm({
           error={validationErrors.approvedProof}
         />
         <FieldBlock
-          label="Banned topics"
-          name="bannedTopics"
-          value={toLines(context.bannedTopics)}
-          as="textarea"
-          rows={4}
-          maxLength={2_000}
-          helperText="Topics, competitors, or claims the writer and research must avoid. One per line."
-          readOnly={isReadOnly}
-          error={validationErrors.bannedTopics}
-        />
-        <FieldBlock
-          label="Personal boundaries"
+          label="What the brand must never become (Personal boundaries)"
           name="boundaries"
           value={context.boundaries ?? ""}
           as="textarea"
-          rows={3}
+          rows={4}
           maxLength={2_000}
-          helperText="Private topics, client confidentiality, sensitive metrics, personal disclosures."
+          placeholder="e.g. Never become a generic AI news/hype account, single-tool educator, generic marketing tips page, agency-growth guru, or Avelune sales channel."
+          helperText="Identity guardrails, confidentiality limits, and sensitive disclosures."
           readOnly={isReadOnly}
           error={validationErrors.boundaries}
         />
         <FieldBlock
-          label="Business mentions guidance"
-          name="businessMentions"
-          value={context.businessMentions ?? ""}
+          label="Banned topics"
+          name="bannedTopics"
+          value={toLines(context.bannedTopics)}
           as="textarea"
           rows={3}
           maxLength={2_000}
-          helperText="When and how mentioning the company or commercial offer is appropriate."
+          helperText="Topics, competitors, or claims the writer and research must avoid. One per line."
           readOnly={isReadOnly}
-          error={validationErrors.businessMentions}
+          error={validationErrors.bannedTopics}
         />
       </div>
 
@@ -623,7 +699,7 @@ export function BusinessContextForm({
       ) : null}
       {!isReadOnly ? (
         <Button type="submit" variant="brand" size="lg" disabled={isPending} className="self-start">
-          {isPending ? "Saving..." : "Save Context Profiles"}
+          {isPending ? "Saving..." : "Save Brand & Context"}
         </Button>
       ) : null}
     </form>

@@ -43,6 +43,16 @@ const optionalUrl = z
     "Use a valid URL.",
   );
 
+export const visualDesignSystemSchema = z.object({
+  colorPalette: z.string().trim().max(1_000).default(""),
+  backgroundTheme: z.string().trim().max(600).default(""),
+  typography: z.string().trim().max(800).default(""),
+  visualAesthetic: z.string().trim().max(1_500).default(""),
+  avoidVisuals: z.string().trim().max(1_000).default(""),
+});
+
+export type VisualDesignSystem = z.infer<typeof visualDesignSystemSchema>;
+
 export const founderVoiceExampleSchema = z.object({
   label: z.string().trim().min(1).max(120),
   text: z.string().trim().min(1).max(6_000),
@@ -81,6 +91,13 @@ export const businessContextFormSchema = z
     phrasesToAvoid: multiLine(2_000).default(""),
     boundaries: multiLine(2_000).default(""),
     businessMentions: multiLine(2_000).default(""),
+
+    // Visual & Design System (for Step 7 Graphic Design Briefs)
+    designColorPalette: multiLine(1_000).default(""),
+    designBackgroundTheme: singleLine(600).default(""),
+    designTypography: multiLine(800).default(""),
+    designVisualAesthetic: multiLine(1_500).default(""),
+    designAvoidVisuals: multiLine(1_000).default(""),
 
     // Inspiration voice examples
     voiceExample1Label: singleLine(120).default(""),
@@ -176,6 +193,14 @@ export function toClientContextUpdate(
     phrases_to_avoid: linesToArray(input.phrasesToAvoid),
     boundaries: emptyToNull(input.boundaries),
     business_mentions: emptyToNull(input.businessMentions),
+
+    visual_design_system: {
+      colorPalette: input.designColorPalette.trim(),
+      backgroundTheme: input.designBackgroundTheme.trim(),
+      typography: input.designTypography.trim(),
+      visualAesthetic: input.designVisualAesthetic.trim(),
+      avoidVisuals: input.designAvoidVisuals.trim(),
+    },
 
     profile_revision: currentRevision + 1,
   };

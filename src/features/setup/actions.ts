@@ -73,6 +73,13 @@ export async function saveBusinessContextAction(
     boundaries: formData.get("boundaries") ?? "",
     businessMentions: formData.get("businessMentions") ?? "",
 
+    // Visual & Design System
+    designColorPalette: formData.get("designColorPalette") ?? "",
+    designBackgroundTheme: formData.get("designBackgroundTheme") ?? "",
+    designTypography: formData.get("designTypography") ?? "",
+    designVisualAesthetic: formData.get("designVisualAesthetic") ?? "",
+    designAvoidVisuals: formData.get("designAvoidVisuals") ?? "",
+
     // Voice examples
     voiceExample1Label: formData.get("voiceExample1Label") ?? "",
     voiceExample1Text: formData.get("voiceExample1Text") ?? "",
@@ -111,13 +118,27 @@ export async function saveBusinessContextAction(
   const currentRevision = typeof before.profile_revision === "number" ? before.profile_revision : 1;
   const update = toClientContextUpdate(parsed.data, currentRevision);
 
-  const { data: after, error: updateError } = await supabase
+  let updateRes = await supabase
     .from("clients")
     .update(update)
     .eq("id", clientIdResult.data)
     .is("deleted_at", null)
     .select(columns)
     .maybeSingle<ContextColumnValues>();
+
+  if (updateRes.error && (updateRes.error.code === "42703" || /column/i.test(updateRes.error.message))) {
+    const { visual_design_system: _ignored, ...baseUpdate } = update;
+    void _ignored;
+    updateRes = await supabase
+      .from("clients")
+      .update(baseUpdate)
+      .eq("id", clientIdResult.data)
+      .is("deleted_at", null)
+      .select(columns)
+      .maybeSingle<ContextColumnValues>();
+  }
+
+  const { data: after, error: updateError } = updateRes;
 
   if (updateError || !after) {
     return { error: SAVE_ERROR_COPY, success: null };

@@ -8,6 +8,7 @@ export type CollectForClientSummary = {
   sourcesProcessed: number;
   totalFetched: number;
   totalNew: number;
+  changedPages: number;
   skippedDuplicate: number;
   skippedInvalid: number;
   skippedStale: number;
@@ -18,15 +19,17 @@ export type CollectForClientSummary = {
 };
 
 /**
- * Collects every active, non-archived RSS source for one client. Uses the
- * service-role client: this has no end-user session (it's called by a
- * worker or a trusted server route, not directly by browser code), so RLS's
- * authenticated write policies do not apply; this function is the trusted
- * caller, scoped to one client_id throughout.
+ * Collects every active, non-archived curated source for one client (optionally
+ * scoped to specific Channel 3 Category Tiers A/B/C). Uses the service-role client,
+ * scoped to one client_id throughout.
  */
 export async function collectForClient(
   clientId: string,
-  options: { maxSources?: number; beforeSource?: () => Promise<void> } = {},
+  options: {
+    maxSources?: number;
+    categoryTiers?: Array<"A" | "B" | "C">;
+    beforeSource?: () => Promise<void>;
+  } = {},
 ): Promise<CollectForClientSummary> {
   const admin = createAdminClient();
 
@@ -34,6 +37,7 @@ export async function collectForClient(
     sourcesProcessed: 0,
     totalFetched: 0,
     totalNew: 0,
+    changedPages: 0,
     skippedDuplicate: 0,
     skippedInvalid: 0,
     skippedStale: 0,
@@ -46,12 +50,15 @@ export async function collectForClient(
   let query = admin
     .from("rss_sources")
     .select(
-      "id, client_id, source_name, feed_url, recency_days, source_kind, check_method, content_sha256, last_text_snapshot, consecutive_failures",
+      "id, client_id, source_name, feed_url, recency_days, source_kind, category_tier, check_method, content_sha256, last_text_snapshot, consecutive_failures",
       { count: "exact" },
     )
     .eq("client_id", clientId)
     .eq("active", true)
     .is("deleted_at", null);
+  if (options.categoryTiers && options.categoryTiers.length > 0) {
+    query = query.in("category_tier", options.categoryTiers);
+  }
   if (options.maxSources) query = query.order("id").limit(options.maxSources);
   const extendedRes = await query;
 
@@ -117,6 +124,7 @@ export async function collectForClient(
     summary.sourcesProcessed += 1;
     summary.totalFetched += result.fetched;
     summary.totalNew += result.inserted;
+    if (result.pageChanged) summary.changedPages += 1;
     summary.skippedDuplicate += result.skippedDuplicate;
     summary.skippedInvalid += result.skippedInvalid;
     summary.skippedStale += result.skippedStale;

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export const RESEARCH_TABS = [
-  { id: "briefings", label: "Web research" },
-  { id: "rss", label: "RSS feeds" },
+  { id: "briefings", label: "Research & Briefings" },
+  { id: "rss", label: "Curated Sources (A/B/C)" },
   { id: "runs", label: "Run history" },
 ] as const;
 

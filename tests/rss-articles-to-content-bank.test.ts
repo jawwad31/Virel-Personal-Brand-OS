@@ -333,8 +333,12 @@ describe("the RSS tab list of articles", () => {
 });
 
 describe("research tabs", () => {
-  it("are Web research, RSS feeds and Run history, and old tab links land on RSS feeds", () => {
-    expect(RESEARCH_TABS.map((tab) => tab.label)).toEqual(["Web research", "RSS feeds", "Run history"]);
+  it("are Research & Briefings, Curated Sources (A/B/C) and Run history, and old tab links land on Curated Sources", () => {
+    expect(RESEARCH_TABS.map((tab) => tab.label)).toEqual([
+      "Research & Briefings",
+      "Curated Sources (A/B/C)",
+      "Run history",
+    ]);
     for (const old of ["focus", "articles", "trendcards"]) expect(parseResearchTab(old)).toBe("rss");
     expect(parseResearchTab("rss")).toBe("rss");
     expect(parseResearchTab("runs")).toBe("runs");

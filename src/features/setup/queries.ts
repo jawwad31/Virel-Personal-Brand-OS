@@ -5,7 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import {
   CLIENT_CONTEXT_COLUMNS,
   founderVoiceExampleSchema,
+  visualDesignSystemSchema,
   type FounderVoiceExample,
+  type VisualDesignSystem,
 } from "./schemas";
 
 export type ClientBusinessContext = {
@@ -38,6 +40,9 @@ export type ClientBusinessContext = {
   phrasesToAvoid: string[];
   boundaries: string | null;
   businessMentions: string | null;
+
+  // Visual & Design System
+  visualDesignSystem: VisualDesignSystem;
 
   // Metadata
   profileRevision: number;
@@ -72,6 +77,7 @@ type ClientContextRow = {
   phrases_to_avoid: string[] | null;
   boundaries: string | null;
   business_mentions: string | null;
+  visual_design_system?: unknown;
   profile_revision: number | null;
 };
 
@@ -94,18 +100,44 @@ function parseStringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
 }
 
+function parseVisualDesignSystem(value: unknown): VisualDesignSystem {
+  const parsed = visualDesignSystemSchema.safeParse(value ?? {});
+  return parsed.success
+    ? parsed.data
+    : {
+        colorPalette: "",
+        backgroundTheme: "",
+        typography: "",
+        visualAesthetic: "",
+        avoidVisuals: "",
+      };
+}
+
 export async function getClientBusinessContext(
   clientId: string,
 ): Promise<ClientBusinessContextResult> {
   const supabase = await createClient();
-  const selectColumns = [...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov"])].join(", ");
-  const { data, error } = await supabase
+  const extendedColumns = [
+    ...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov", "visual_design_system"]),
+  ].join(", ");
+  let res = await supabase
     .from("clients")
-    .select(selectColumns)
+    .select(extendedColumns)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientContextRow>();
 
+  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
+    const baseColumns = [...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov"])].join(", ");
+    res = await supabase
+      .from("clients")
+      .select(baseColumns)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientContextRow>();
+  }
+
+  const { data, error } = res;
   if (error || !data) return { ok: false };
 
   return {
@@ -139,6 +171,7 @@ export async function getClientBusinessContext(
       phrasesToAvoid: data.phrases_to_avoid ?? [],
       boundaries: data.boundaries ?? null,
       businessMentions: data.business_mentions ?? null,
+      visualDesignSystem: parseVisualDesignSystem(data.visual_design_system),
 
       profileRevision: typeof data.profile_revision === "number" ? data.profile_revision : 1,
     },

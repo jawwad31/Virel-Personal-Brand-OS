@@ -61,7 +61,7 @@ export default async function SetupPage({
           tabs={[
             {
               id: "business",
-              label: "Business context",
+              label: "Brand & Context",
               content: <BusinessContextSection clientId={clientId} role={role} />,
             },
             {

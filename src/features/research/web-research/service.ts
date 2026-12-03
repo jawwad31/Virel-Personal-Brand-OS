@@ -34,8 +34,10 @@ import {
   getMonitoredHosts,
   getRejectedDevelopments,
   listResearchPrompts,
+  loadCuratedChannel3Leads,
   syncFindingMetadata,
 } from "./prompts-service";
+import { collectForClient } from "../rss-collector/collect-for-client";
 import { automationEnabled } from "../automation/contracts";
 import { loadResearchSources } from "../automation/executor";
 
@@ -116,6 +118,11 @@ export async function saveWebResearchSettings(
 export async function runWebResearch(
   clientId: string,
   input: unknown,
+  channel3?: {
+    runCollector?: boolean;
+    categoryTiers?: Array<"A" | "B" | "C">;
+    promptKey?: string;
+  },
 ): Promise<Result<{ id: string; outcome: ResearchOutcome | "running" }>> {
   const parsed = runRequestSchema.safeParse(input);
   if (!parsed.success) return failure("VALIDATION_ERROR");
@@ -161,6 +168,24 @@ export async function runWebResearch(
         };
         // The DB captures optional profile context only when the saved toggle is on.
         const admin = createAdminClient();
+        let collectorNote = "";
+        let curatedLeads: Awaited<ReturnType<typeof loadCuratedChannel3Leads>> = [];
+        if (channel3?.runCollector) {
+          const tiers = channel3.categoryTiers ?? ["A", "B", "C"];
+          const collected = await collectForClient(clientId, {
+            categoryTiers: tiers,
+            maxSources: 25,
+          });
+          if (!collected.loadError) {
+            collectorNote = `Channel 3 collector (Cat ${tiers.join("/")}): ${collected.sourcesProcessed} curated sources checked, ${collected.totalNew} new items, ${collected.changedPages} changed pages${collected.skippedError ? `, ${collected.skippedError} source errors` : ""}.`;
+          }
+          curatedLeads = await loadCuratedChannel3Leads(
+            admin,
+            clientId,
+            tiers,
+            settings.lookbackDays,
+          );
+        }
         const [context, monitoredHosts, rejectedDevelopments] = await Promise.all([
           automationEnabled()
             ? loadResearchSources(admin, clientId, user.id, prepared.id)
@@ -168,17 +193,25 @@ export async function runWebResearch(
           getMonitoredHosts(admin, clientId),
           getRejectedDevelopments(admin, clientId),
         ]);
-        const sources = context.sources;
+        const seenLeadUrls = new Set(curatedLeads.map((l) => l.url));
+        const sources = [
+          ...curatedLeads,
+          ...context.sources.filter((s) => !seenLeadUrls.has(s.url)),
+        ];
         const result = await researchWeb({
           clientId,
           userId: user.id,
           settings,
           profile: prepared.profile,
           previous,
+          promptKey: channel3?.promptKey,
           monitoredHosts,
           rejectedDevelopments,
           sources,
         });
+        if (collectorNote) {
+          result.summary = `${collectorNote} ${result.summary}`.trim().slice(0, 2000);
+        }
         if (context.omitted) {
           result.coverageGaps.push(
             `${context.omitted} sources were outside this run's input budget of four imported article URLs and twenty RSS articles. Originals are retained.`,
@@ -258,6 +291,7 @@ export async function runNamedResearchPrompts(
   let runLookbackDays: number;
   let runUseProfile: boolean;
   let promptKey: string;
+  let categoryTiers: Array<"A" | "B" | "C">;
 
   if (parsed.data.mode === "single") {
     const selected = list.prompts.find((p) => p.id === parsed.data.promptId);
@@ -268,6 +302,7 @@ export async function runNamedResearchPrompts(
     runLookbackDays = selected.lookbackDays;
     runUseProfile = selected.useProfileContext;
     promptKey = selected.promptKey;
+    categoryTiers = selected.collectorCategories;
   } else {
     const enabled = list.prompts.filter((p) => p.enabled);
     if (enabled.length === 0) {
@@ -282,6 +317,7 @@ export async function runNamedResearchPrompts(
     runLookbackDays = consolidated.lookbackDays;
     runUseProfile = consolidated.useProfileContext;
     promptKey = "consolidated";
+    categoryTiers = [...new Set(enabled.flatMap((p) => p.collectorCategories))];
   }
 
   const currentSettings = await getResearchSettings(clientId);
@@ -295,10 +331,18 @@ export async function runNamedResearchPrompts(
   });
   if (!saved.ok) return saved;
 
-  const res = await runWebResearch(clientId, {
-    expectedRevision: saved.data.revision,
-    requestKey: parsed.data.requestKey,
-  });
+  const res = await runWebResearch(
+    clientId,
+    {
+      expectedRevision: saved.data.revision,
+      requestKey: parsed.data.requestKey,
+    },
+    {
+      runCollector: true,
+      categoryTiers,
+      promptKey,
+    },
+  );
   if (res.ok && promptKey) {
     const admin = createAdminClient();
     await admin

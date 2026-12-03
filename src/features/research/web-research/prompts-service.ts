@@ -423,6 +423,87 @@ export function buildConsolidatedPromptBody(prompts: ResearchPromptRecord[]): {
   };
 }
 
+/**
+ * Loads recent Channel 3 curated source items (RSS/Atom entries + changed HTML pages)
+ * filtered by the prompt's Category Tiers (A/B/C) so every prompt run merges Channel 3
+ * discoveries directly into the unified briefing with true Collector provenance.
+ */
+export async function loadCuratedChannel3Leads(
+  admin: ReturnType<typeof createAdminClient>,
+  clientId: string,
+  categoryTiers: CollectorCategoryTier[],
+  lookbackDays: number,
+): Promise<
+  Array<{
+    id: string;
+    url: string;
+    title: string;
+    text: string;
+    contentHash: string;
+    fetchedAt: string;
+    kind: "rss";
+    feedUrl?: string;
+    feedPublishedAt?: string | null;
+  }>
+> {
+  if (typeof admin?.from !== "function") return [];
+
+  let sourceQuery = admin
+    .from("rss_sources")
+    .select("id, feed_url")
+    .eq("client_id", clientId)
+    .eq("active", true)
+    .is("deleted_at", null);
+  if (categoryTiers.length > 0) {
+    sourceQuery = sourceQuery.in("category_tier", categoryTiers);
+  }
+  const { data: activeSources, error: srcErr } = await sourceQuery.returns<
+    Array<{ id: string; feed_url: string }>
+  >();
+  if (srcErr || !activeSources?.length) return [];
+
+  const feedUrlById = new Map(activeSources.map((s) => [s.id, s.feed_url]));
+  const since = new Date(
+    Date.now() - Math.max(1, Math.min(30, lookbackDays)) * 86_400_000,
+  ).toISOString();
+
+  const { data: items, error: itemErr } = await admin
+    .from("market_signal_items")
+    .select("id, rss_source_id, title, url, summary, content_hash, published_at, created_at")
+    .eq("client_id", clientId)
+    .in("rss_source_id", activeSources.map((s) => s.id))
+    .is("deleted_at", null)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(20)
+    .returns<
+      Array<{
+        id: string;
+        rss_source_id: string | null;
+        title: string;
+        url: string;
+        summary: string | null;
+        content_hash: string;
+        published_at: string | null;
+        created_at: string;
+      }>
+    >();
+
+  if (itemErr || !items?.length) return [];
+
+  return items.map((item) => ({
+    id: item.id,
+    url: item.url,
+    title: item.title,
+    text: (item.summary ?? item.title).slice(0, 4_000),
+    contentHash: item.content_hash,
+    fetchedAt: item.created_at,
+    kind: "rss" as const,
+    feedUrl: item.rss_source_id ? feedUrlById.get(item.rss_source_id) : undefined,
+    feedPublishedAt: item.published_at,
+  }));
+}
+
 export async function getMonitoredHosts(
   admin: ReturnType<typeof createAdminClient>,
   clientId: string,

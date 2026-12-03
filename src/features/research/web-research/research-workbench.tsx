@@ -428,6 +428,15 @@ export function ResearchWorkbench({
             </p>
           </CardHeader>
           <CardContent className="space-y-5">
+            {openBriefing.summary &&
+            /(?:Channel 3 collector|Lens mix:|Topics searched:)/.test(openBriefing.summary) ? (
+              <div className="rounded-control border border-border-subtle bg-soft-white px-4 py-3 text-small text-near-black">
+                <p className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                  Channel 3 &amp; Run Notes
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">{openBriefing.summary}</p>
+              </div>
+            ) : null}
             {openBriefing.outcome === "failed" ? (
               <div className="space-y-1">
                 <p className="text-small font-medium text-danger-strong">
@@ -525,6 +534,8 @@ export function ResearchWorkbench({
             {openBriefing.findings.map((finding, index) => {
               const effectiveStatus =
                 actionStatusNow[finding.id] ?? finding.action_status ?? "pending";
+              const refDate = openBriefing.created_at.slice(0, 10).replace(/-/g, "");
+              const refId = `F-${refDate}-${String(index + 1).padStart(3, "0")}`;
               return (
               <article
                 key={finding.id}
@@ -532,8 +543,8 @@ export function ResearchWorkbench({
               >
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 space-y-1">
-                    <p className="text-caption text-muted-foreground">
-                      Finding {index + 1}
+                    <p className="font-mono text-caption text-muted-foreground">
+                      {refId}
                       {finding.promptKey ? ` · ${finding.promptKey}` : ""}
                     </p>
                     <h3 className="min-w-0 break-words text-body font-medium">

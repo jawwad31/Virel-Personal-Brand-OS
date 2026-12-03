@@ -26,11 +26,11 @@ export async function BusinessContextSection({
       <CardHeader>
         <div className="flex items-center gap-2">
           <FileText aria-hidden="true" className="h-5 w-5 text-link" />
-          <CardTitle>Business Context</CardTitle>
+          <CardTitle>Personal Brand &amp; Context</CardTitle>
         </div>
         <CardDescription>
-          The always-on context Research, Ideas, and Posts all draw from for
-          this Client Workspace.
+          Your personal brand identity, voice, visual design system, and company adjacency
+          that Planning, Drafting, Graphic Briefs, and QA draw from.
         </CardDescription>
       </CardHeader>
       <CardContent>

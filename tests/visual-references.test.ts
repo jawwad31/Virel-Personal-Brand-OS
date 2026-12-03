@@ -52,6 +52,13 @@ describe("Visual Reference Library schemas & prompt injection", () => {
         founderVoiceExamples: [],
         phrasesToUse: [],
         phrasesToAvoid: [],
+        visualDesignSystem: {
+          colorPalette: "Base #FAF9F6, ink #1A1A1E, accent #F5A623",
+          backgroundTheme: "Warm matte editorial canvas",
+          typography: "Inter bold headline + JetBrains Mono labels",
+          visualAesthetic: "Tactile editorial metaphors",
+          avoidVisuals: "Boxy bullet cards",
+        },
       },
       idea: {
         id: "00000000-0000-4000-8000-000000000002",
@@ -68,7 +75,13 @@ describe("Visual Reference Library schemas & prompt injection", () => {
     });
 
     expect(prompt.system).toContain("VISUAL REFERENCE LIBRARY ACTIVE");
+    expect(prompt.system).toContain("BRAND VISUAL DESIGN SYSTEM ACTIVE");
     expect(prompt.user).toContain("visual_reference_library");
+    expect(prompt.user).toContain("visual_design_system");
+    expect(prompt.user).toContain("#F5A623");
     expect(prompt.user).toContain("Editorial Warm Split Diagram");
+    expect(prompt.user.indexOf("personal_brand_profile")).toBeLessThan(
+      prompt.user.indexOf("business_context"),
+    );
   });
 });

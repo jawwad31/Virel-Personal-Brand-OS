@@ -10,16 +10,6 @@ import {
 } from "@/components/ui/card";
 import { ListError } from "@/components/ui/list-error";
 import { PageHeader } from "@/components/ui/page-header";
-import { CollectedArticlesPanel } from "@/features/research/collected-articles/collected-articles-panel";
-import {
-  getCollectedArticleCounts,
-  getRecentCollectedArticles,
-  parseArticleStatusFilter,
-} from "@/features/research/collected-articles/queries";
-import {
-  parseCollectedArticlePage,
-  parseCollectedArticlePageSize,
-} from "@/features/research/collected-articles/pagination";
 import { getRecentResearchRuns } from "@/features/research/research-runs/queries";
 import { ResearchRunsPanel } from "@/features/research/research-runs/research-runs-panel";
 import { RunRssFeedsButton } from "@/features/research/run-research-agent/run-rss-feeds-button";
@@ -28,8 +18,6 @@ import { RssSourcesPanel } from "@/features/research/rss-sources/rss-sources-pan
 import { canRoleRunResearchAgent } from "@/lib/access/roles";
 import { getServerUser } from "@/lib/supabase/session";
 import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
-import { getResearchKeywords } from "@/features/research/research-keywords/queries";
-import { ResearchKeywordsForm } from "@/features/research/research-keywords/research-keywords-form";
 import {
   parseResearchTab,
   ResearchTabs,
@@ -52,9 +40,9 @@ import { cannotReason } from "@/lib/access/permission-copy";
 
 const PAGE_DESCRIPTION: Record<"briefings" | "rss" | "runs", string> = {
   briefings:
-    "Web research: your saved prompt and live web search. Review the findings and save the ones you want to the Content Bank.",
-  rss: "RSS feeds: follow blogs and news sources. Review the collected articles and save the ones you want to the Content Bank.",
-  runs: "The history of research runs, from your button presses and the schedule.",
+    "Unified research inbox: runs Channel 3 curated monitoring (Tiers A/B/C) + Channel 1 live web research, and delivers deduplicated 8-part findings for your review.",
+  rss: "Channel 3 Curated Source Inventory grouped by Category A (Official Platforms), Category B (Industry Publications), and Category C (Engineering & Technical). Active sources automatically feed into Research & Briefings.",
+  runs: "History of manual and scheduled research runs.",
 };
 
 export default async function ResearchPage({
@@ -64,57 +52,24 @@ export default async function ResearchPage({
   params: Promise<{ client_id: string }>;
   searchParams: Promise<{
     tab?: string;
-    articles?: string;
-    article_page?: string;
-    article_page_size?: string;
     briefing?: string;
   }>;
 }) {
   const { client_id: clientId } = await params;
-  const {
-    tab: tabParam,
-    articles: articlesParam,
-    article_page: articlePageParam,
-    article_page_size: articlePageSizeParam,
-    briefing: briefingParam,
-  } = await searchParams;
-  // Article filter and page links belong to the RSS tab even if they carry no tab.
-  const activeTab = parseResearchTab(
-    tabParam ??
-      (articlesParam || articlePageParam || articlePageSizeParam
-        ? "rss"
-        : undefined),
-  );
+  const { tab: tabParam, briefing: briefingParam } = await searchParams;
+  const activeTab = parseResearchTab(tabParam);
   const { user } = await getServerUser();
 
   if (!user) {
     redirect("/login");
   }
 
-  const articleStatus = parseArticleStatusFilter(articlesParam);
-  const articlePage = parseCollectedArticlePage(articlePageParam);
-  const articlePageSize = parseCollectedArticlePageSize(articlePageSizeParam);
-
   const access = await getCurrentUserAccessForClient(user.id, clientId);
   const role = access?.role ?? null;
-  const onRss = activeTab === "rss";
-  const result = role && onRss ? await getRssSources(clientId) : null;
+  const onCurated = activeTab === "rss";
+  const sourcesResult = role ? await getRssSources(clientId) : null;
   const runsResult =
     role && activeTab === "runs" ? await getRecentResearchRuns(clientId) : null;
-  const articlesResult =
-    role && onRss
-      ? await getRecentCollectedArticles(
-          clientId,
-          articleStatus,
-          articlePage,
-          articlePageSize,
-        )
-      : null;
-  const articleCountsResult = role
-    ? await getCollectedArticleCounts(clientId)
-    : null;
-  const keywordsResult =
-    role && onRss ? await getResearchKeywords(clientId) : null;
   const canManage = !!role && canRoleRunResearchAgent(role);
   const webResult =
     activeTab === "briefings" && role
@@ -131,19 +86,20 @@ export default async function ResearchPage({
         ])
       : null;
 
+  const activeCuratedCount = sourcesResult?.ok
+    ? sourcesResult.sources.filter((s) => s.active).length
+    : undefined;
+
   const tabsStrip = (
     <ResearchTabs
       clientId={clientId}
       activeTab={activeTab}
       counts={{
-        rss: articleCountsResult?.ok ? articleCountsResult.counts.all : undefined,
+        rss: activeCuratedCount,
       }}
     />
   );
 
-  // The Web research view draws its own header (with Run web research) inside the
-  // workbench, which also places the tab strip. If the view cannot load, the plain
-  // header and tabs return.
   const briefingsInWorkbench =
     activeTab === "briefings" &&
     webResult !== null &&
@@ -176,7 +132,6 @@ export default async function ResearchPage({
         tableUnavailable={promptsRes.value.tableUnavailable}
       />
     ) : null;
-  // The imported article links that web research may also read. Always visible to admins.
   const sourcesSlot = automationView?.canManage ? (
     <AutomationPanel
       key={`sources:${clientId}:${automationView.schedule.version}:${automationView.versions[0]?.id ?? "none"}`}
@@ -193,14 +148,14 @@ export default async function ResearchPage({
           title="Research"
           description={PAGE_DESCRIPTION[activeTab]}
           action={
-            onRss && role ? (
+            onCurated && role ? (
               <RunRssFeedsButton
                 clientId={clientId}
                 canRun={canManage}
                 disabledReason={
                   canManage
                     ? null
-                    : "You cannot run the RSS feeds. Account admins run them. You can still review and save the collected articles below."
+                    : "Only Account Admins can run curated source checks."
                 }
               />
             ) : undefined
@@ -249,84 +204,30 @@ export default async function ResearchPage({
           </div>
         ) : null}
 
-        {onRss ? (
-          <>
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>RSS feeds</CardTitle>
-                <CardDescription>
-                  Add the feeds you want to follow. &ldquo;Run RSS feeds&rdquo;
-                  fetches new articles and marks each one relevant or not,
-                  using your Research Focus below. Web research also reads the
-                  recent articles collected here as background.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {role && result ? (
-                  result.ok ? (
-                    <RssSourcesPanel
-                      clientId={clientId}
-                      role={role}
-                      sources={result.sources}
-                    />
-                  ) : (
-                    <ListError />
-                  )
-                ) : null}
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Research Focus</CardTitle>
-                <CardDescription>
-                  Steers which collected articles are marked relevant. It does
-                  not limit which articles are collected.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {role && keywordsResult?.ok ? (
-                  <ResearchKeywordsForm
+        {onCurated ? (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Curated Source Monitoring (Channel 3 — Tiers A / B / C)</CardTitle>
+              <CardDescription>
+                Manage your official platform changelogs, industry publications, and engineering
+                sources. Active sources are checked automatically during every Research &amp;
+                Briefings run and merged into your unified briefings with true Collector provenance.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {role && sourcesResult ? (
+                sourcesResult.ok ? (
+                  <RssSourcesPanel
                     clientId={clientId}
                     role={role}
-                    keywords={keywordsResult.keywords}
+                    sources={sourcesResult.sources}
                   />
-                ) : null}
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Collected articles</CardTitle>
-                <CardDescription>
-                  Articles gathered from your feeds. Save the ones you want to
-                  the Content Bank, then create a post from them or add them to
-                  the Calendar.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {role && articlesResult ? (
-                  articlesResult.ok ? (
-                    <CollectedArticlesPanel
-                      clientId={clientId}
-                      role={role}
-                      permissions={access?.permissions ?? []}
-                      articles={articlesResult.articles}
-                      activeStatus={articleStatus}
-                      pagination={articlesResult.pagination}
-                      counts={
-                        articleCountsResult?.ok
-                          ? articleCountsResult.counts
-                          : null
-                      }
-                    />
-                  ) : (
-                    <ListError />
-                  )
-                ) : null}
-              </CardContent>
-            </Card>
-          </>
+                ) : (
+                  <ListError />
+                )
+              ) : null}
+            </CardContent>
+          </Card>
         ) : null}
 
         {activeTab === "runs" ? (

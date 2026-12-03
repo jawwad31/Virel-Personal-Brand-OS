@@ -15,6 +15,7 @@ import {
 import { HOOK_TYPES, type SourceMode } from "@/lib/ai/playbooks/taxonomies";
 import { loadContentPlaybook } from "@/lib/ai/playbooks/loader";
 import type { VisualStyleCardPromptItem } from "@/features/visual-references/schemas";
+import type { VisualDesignSystem } from "@/features/setup/schemas";
 import { writeLlmLog } from "@/lib/llm/log";
 import {
   getOpenRouterConfig,
@@ -52,6 +53,7 @@ export type ContentAgentBusinessContext = {
   phrasesToAvoid: unknown;
   boundaries?: string | null;
   businessMentions?: string | null;
+  visualDesignSystem?: VisualDesignSystem | null;
   profileRevision?: number;
 };
 
@@ -200,16 +202,29 @@ export async function buildContentPrompt(input: {
     input.idea.generationPlan.editorial?.contentPillar ??
     input.idea.generationPlan.strategy.contentPillar;
   const visualReferences = input.visualReferences ?? [];
+  const designSystem = input.businessContext.visualDesignSystem;
+  const hasDesignSystem = Boolean(
+    designSystem &&
+      (designSystem.colorPalette ||
+        designSystem.backgroundTheme ||
+        designSystem.typography ||
+        designSystem.visualAesthetic ||
+        designSystem.avoidVisuals),
+  );
 
   return {
     system: [
       "You are the Content Agent for Virel following the ColdIQ 7-step LinkedIn post methodology.",
       "Follow the ColdIQ production playbook below as binding writing craft.",
       playbook,
+      "PERSONAL-BRAND-FIRST RULE: Write from `personal_brand_profile` as the primary identity and worldview. Treat `business_context` (the company/offer) as operating proof and brand adjacency according to `business_mentions` — never turn personal-brand posts into a company sales pitch unless the post Goal is explicitly Lead Gen / Commercial.",
       "Follow ColdIQ's 7-step sequence in one structured JSON response:",
       "1) Goal & Pillar alignment -> 2) Generate 2-3 hook options (<210 chars each) in hook_options and pick the strongest as hook -> 3) Write the post body using the selected ColdIQ template (A-E), body framework, and ColdIQ conversational first-person voice & formatting -> 4) Write the Goal-matched CTA -> 5) Optimize for LinkedIn feed readability -> 6) Include scheduling_suggestion (best posting window + Golden Hour checklist) -> 7) Include graphic_design_brief with a complete, ready-to-paste Image Generation Prompt (specifying exact scene & visual metaphor, background, font/typography, visual elements, color palette, and dimensions — NEVER use a generic heading + text + bulleted pointers + footer card layout; set graphic_design_brief to null only if the post is purely a personal story best kept text-only).",
+      hasDesignSystem
+        ? "BRAND VISUAL DESIGN SYSTEM ACTIVE: Apply the workspace's saved `visual_design_system` (exact color palette hex codes, background/canvas theme, typography direction, visual aesthetic, and avoid rules) directly inside Step 7's `graphic_design_brief` and ready-to-paste `prompt`."
+        : "",
       visualReferences.length > 0
-        ? "VISUAL REFERENCE LIBRARY ACTIVE: Inspect visual_reference_library in the user JSON. Choose the ONE style card whose layoutArchetype and bestForPostTypes best fit this post's core idea, then borrow its background texture, typography feel, palette, spacing, and visual craft to compose a fresh, bespoke scene in graphic_design_brief (never clone old text or revert to generic heading + bulleted pointers + footer cards)."
+        ? "VISUAL REFERENCE LIBRARY ACTIVE: Inspect visual_reference_library in the user JSON. Choose the ONE style card whose layoutArchetype and bestForPostTypes best fit this post's core idea, then borrow its composition and visual craft alongside `visual_design_system` to compose a fresh, bespoke scene in graphic_design_brief (never clone old text or revert to generic heading + bulleted pointers + footer cards)."
         : "",
       "Keep factual integrity: never invent numbers, percentages, dollar figures, client results, or fake lived experiments absent from the selected source, Approved Evidence, or saved ICP. First-person opinions, commentary, and illustrative ColdIQ dialogue hooks are welcome.",
       "NEVER write robotic legal or epistemic disclaimers inside the post copy (e.g. 'this is a proposed practice, not a proven playbook', 'none of this is a measured result', 'this is just my interpretation'). Communicate proposed frameworks naturally through confident practitioner phrasing ('Here's the check I'd run', 'Here's how I'd structure it').",
@@ -233,6 +248,22 @@ export async function buildContentPrompt(input: {
       .filter(Boolean)
       .join("\n\n"),
     user: JSON.stringify({
+      personal_brand_profile: {
+        founder_name: input.businessContext.founderName ?? null,
+        role_and_work: input.businessContext.roleAndWork ?? null,
+        personal_positioning: input.businessContext.personalPositioning ?? null,
+        personal_readers: input.businessContext.personalReaders ?? null,
+        content_pillars: input.businessContext.contentPillars ?? [],
+        principles: input.businessContext.principles ?? null,
+        voice_guide: input.businessContext.voiceGuide ?? null,
+        founder_voice_sample: input.businessContext.founderVoiceSample,
+        founder_voice_examples: input.businessContext.founderVoiceExamples,
+        phrases_to_use: input.businessContext.phrasesToUse,
+        phrases_to_avoid: input.businessContext.phrasesToAvoid,
+        boundaries: input.businessContext.boundaries ?? null,
+        business_mentions: input.businessContext.businessMentions ?? null,
+      },
+      ...(hasDesignSystem ? { visual_design_system: designSystem } : {}),
       business_context: {
         industry: input.businessContext.industry,
         business_description: input.businessContext.businessDescription,
@@ -246,21 +277,6 @@ export async function buildContentPrompt(input: {
         questions_and_doubts: input.businessContext.questionsAndDoubts ?? null,
         approved_evidence: input.businessContext.approvedProof,
         banned_topics: input.businessContext.bannedTopics,
-        founder_voice_sample: input.businessContext.founderVoiceSample,
-        founder_voice_examples: input.businessContext.founderVoiceExamples,
-        phrases_to_use: input.businessContext.phrasesToUse,
-        phrases_to_avoid: input.businessContext.phrasesToAvoid,
-      },
-      personal_brand_profile: {
-        founder_name: input.businessContext.founderName ?? null,
-        role_and_work: input.businessContext.roleAndWork ?? null,
-        personal_positioning: input.businessContext.personalPositioning ?? null,
-        personal_readers: input.businessContext.personalReaders ?? null,
-        content_pillars: input.businessContext.contentPillars ?? [],
-        principles: input.businessContext.principles ?? null,
-        voice_guide: input.businessContext.voiceGuide ?? null,
-        boundaries: input.businessContext.boundaries ?? null,
-        business_mentions: input.businessContext.businessMentions ?? null,
       },
       profile_revision: input.businessContext.profileRevision ?? 1,
       content_idea: {
