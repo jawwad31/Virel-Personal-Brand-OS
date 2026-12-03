@@ -3,6 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { BUNDLED_PLAYBOOKS } from "./bundled-playbooks";
 import {
   ALLOWED_PLAYBOOK_FILES,
   PLAYBOOK_MANIFEST,
@@ -53,6 +54,11 @@ export function resolvePlaybookPath(relativePath: string): string {
 
 export async function loadPlaybookFile(relativePath: string): Promise<string> {
   const absolutePath = resolvePlaybookPath(relativePath);
+  const bundled = BUNDLED_PLAYBOOKS[relativePath];
+  if (typeof bundled === "string") {
+    return stripFrontmatter(bundled);
+  }
+
   let cached = contentCache.get(absolutePath);
 
   if (!cached) {
