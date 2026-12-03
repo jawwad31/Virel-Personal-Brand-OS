@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { FileText, Palette } from "lucide-react";
 
 import {
   Card,
@@ -49,7 +48,8 @@ export default async function SetupPage({
   }
 
   const role = await getCurrentUserRoleForClient(user.id, clientId);
-  const description = "Manage this Account's content context, reference documents, and user access.";
+  const description =
+    "Manage your business & profile setup, team access, and activity logs.";
 
   return (
     <InviteMemberScope>
@@ -61,76 +61,49 @@ export default async function SetupPage({
           tabs={[
             {
               id: "business",
-              label: "Brand & Context",
-              content: <BusinessContextSection clientId={clientId} role={role} />,
-            },
-            {
-              id: "documents",
-              label: "Documents",
+              label: "Business & Profile setup",
               content: (
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <FileText aria-hidden="true" className="h-5 w-5 text-link" />
-                      <CardTitle>Supporting Documents & Evidence</CardTitle>
-                    </div>
-                    <CardDescription>
-                      Upload markdown briefs, customer interviews, and evidence files. Scoped retrieval
-                      extracts relevant proof during drafting without polluting prompt logs.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <DocumentsSection clientId={clientId} role={role} />
-                  </CardContent>
-                </Card>
-              ),
-            },
-            {
-              id: "visuals",
-              label: "Visual references",
-              content: (
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-2">
-                      <Palette aria-hidden="true" className="h-5 w-5 text-link" />
-                      <CardTitle>Visual Reference Library</CardTitle>
-                    </div>
-                    <CardDescription>
-                      Upload graphics whose style and visual storytelling you want Virel&apos;s Step 7
-                      Graphic Design Brief prompts to emulate — without repeating generic bulleted box cards.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
+                <BusinessContextSection
+                  clientId={clientId}
+                  role={role}
+                  visualReferencesSlot={
                     <VisualReferencesSection clientId={clientId} role={role} />
-                  </CardContent>
-                </Card>
+                  }
+                  profileDocsSlot={
+                    <DocumentsSection clientId={clientId} role={role} />
+                  }
+                />
               ),
             },
             ...(canRoleManageClientUsers(role)
-              ? [{
-                  id: "team" as const,
-                  label: "Team access",
-                  action: <InviteMemberButton />,
-                  content: (
-                    <div className="flex flex-col gap-6">
-                      <p className="max-w-3xl text-small text-muted-foreground">
-                        Create users with immediate access, choose Account User permissions,
-                        and manage passwords. No email is sent.
-                      </p>
-                      <InviteMemberPanel>
-                        <AccountUserProvisionForm clientId={clientId} />
-                      </InviteMemberPanel>
-                      <TeamAccessList clientId={clientId} />
-                    </div>
-                  ),
-                }]
+              ? [
+                  {
+                    id: "team" as const,
+                    label: "Team Access",
+                    action: <InviteMemberButton />,
+                    content: (
+                      <div className="flex flex-col gap-6">
+                        <p className="max-w-3xl text-small text-muted-foreground">
+                          Create users with immediate access, choose Account User
+                          permissions, and manage passwords. No email is sent.
+                        </p>
+                        <InviteMemberPanel>
+                          <AccountUserProvisionForm clientId={clientId} />
+                        </InviteMemberPanel>
+                        <TeamAccessList clientId={clientId} />
+                      </div>
+                    ),
+                  },
+                ]
               : []),
             ...(canRoleViewOperationalLogs(role)
-              ? [{
-                  id: "logs" as const,
-                  label: "Activity & AI logs",
-                  content: <OperationalLogsSection clientId={clientId} />,
-                }]
+              ? [
+                  {
+                    id: "logs" as const,
+                    label: "Activity and AI Logs",
+                    content: <OperationalLogsSection clientId={clientId} />,
+                  },
+                ]
               : []),
           ] satisfies SettingsTab[]}
         />
@@ -190,7 +163,7 @@ async function OperationalLogsSection({ clientId }: { clientId: string }) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Activity & AI Logs</CardTitle>
+          <CardTitle>Activity &amp; AI Logs</CardTitle>
           <CardDescription>
             Owner-only operational view of recent client activity and safe AI
             usage metadata.

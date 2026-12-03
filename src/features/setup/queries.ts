@@ -5,8 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import {
   CLIENT_CONTEXT_COLUMNS,
   founderVoiceExampleSchema,
+  structuredIcpSchema,
+  structuredOfferSchema,
   visualDesignSystemSchema,
   type FounderVoiceExample,
+  type StructuredIcp,
+  type StructuredOffer,
   type VisualDesignSystem,
 } from "./schemas";
 
@@ -22,9 +26,14 @@ export type ClientBusinessContext = {
   commercialDetails: string | null;
   deliveryApproach: string | null;
   businessPositioning: string | null;
+  businessMessaging: string | null;
   questionsAndDoubts: string | null;
   bannedTopics: string[];
   approvedProof: string[];
+
+  // Structured ICP & Offer
+  structuredIcp: StructuredIcp;
+  structuredOffer: StructuredOffer;
 
   // Personal-Brand Profile
   founderName: string | null;
@@ -60,6 +69,9 @@ type ClientContextRow = {
   commercial_details: string | null;
   delivery_approach: string | null;
   business_positioning: string | null;
+  business_messaging?: string | null;
+  structured_icp?: unknown;
+  structured_offer?: unknown;
   questions_and_doubts: string | null;
   banned_topics: string[] | null;
   approved_proof: string[] | null;
@@ -97,7 +109,9 @@ function parseVoiceExamples(value: unknown): FounderVoiceExample[] {
 
 function parseStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  return value.filter(
+    (item): item is string => typeof item === "string" && item.trim().length > 0,
+  );
 }
 
 function parseVisualDesignSystem(value: unknown): VisualDesignSystem {
@@ -105,6 +119,10 @@ function parseVisualDesignSystem(value: unknown): VisualDesignSystem {
   return parsed.success
     ? parsed.data
     : {
+        primaryColor: "",
+        secondaryColor: "",
+        accentColor: "",
+        neutralBackground: "",
         colorPalette: "",
         backgroundTheme: "",
         typography: "",
@@ -113,22 +131,124 @@ function parseVisualDesignSystem(value: unknown): VisualDesignSystem {
       };
 }
 
+function parseStructuredIcp(
+  value: unknown,
+  legacy: {
+    primaryIcp: string | null;
+    audienceUnderstanding: string | null;
+    painPoints: string | null;
+  },
+): StructuredIcp {
+  const parsed = structuredIcpSchema.safeParse(value ?? {});
+  const base: StructuredIcp = parsed.success
+    ? parsed.data
+    : {
+        jobTitle: "",
+        department: "",
+        industry: "",
+        geographicMarket: "",
+        seniorityLevel: "",
+        companySize: "",
+        mindset: "",
+        painPoints: [],
+      };
+
+  // Graceful seed from legacy text columns if structured_icp is still empty
+  if (!base.mindset && legacy.audienceUnderstanding) {
+    base.mindset = legacy.audienceUnderstanding;
+  }
+  if (!base.jobTitle && legacy.primaryIcp && !legacy.primaryIcp.includes("Job Title:")) {
+    base.jobTitle = legacy.primaryIcp.slice(0, 300);
+  }
+  if (base.painPoints.length === 0 && legacy.painPoints) {
+    base.painPoints = [
+      {
+        problem: legacy.painPoints.slice(0, 1_000),
+        cost: "",
+        frequency: "",
+        urgency: "",
+      },
+    ];
+  }
+  return base;
+}
+
+function parseStructuredOffer(
+  value: unknown,
+  legacy: {
+    mainOffer: string | null;
+    deliveryApproach: string | null;
+    commercialDetails: string | null;
+  },
+): StructuredOffer {
+  const parsed = structuredOfferSchema.safeParse(value ?? {});
+  const base: StructuredOffer = parsed.success
+    ? parsed.data
+    : {
+        whatClientGets: "",
+        howDelivered: "",
+        whatsIncluded: "",
+        guarantees: "",
+        pricingStructure: "",
+        proprietaryProcess: "",
+      };
+
+  if (!base.whatClientGets && legacy.mainOffer) {
+    base.whatClientGets = legacy.mainOffer;
+  }
+  if (!base.howDelivered && legacy.deliveryApproach) {
+    base.howDelivered = legacy.deliveryApproach;
+  }
+  if (!base.whatsIncluded && legacy.commercialDetails) {
+    base.whatsIncluded = legacy.commercialDetails;
+  }
+  return base;
+}
+
 export async function getClientBusinessContext(
   clientId: string,
 ): Promise<ClientBusinessContextResult> {
   const supabase = await createClient();
-  const extendedColumns = [
-    ...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov", "visual_design_system"]),
+  const fullColumns = [
+    ...new Set([
+      ...CLIENT_CONTEXT_COLUMNS,
+      "core_pov",
+      "visual_design_system",
+      "business_messaging",
+      "structured_icp",
+      "structured_offer",
+    ]),
   ].join(", ");
+
   let res = await supabase
     .from("clients")
-    .select(extendedColumns)
+    .select(fullColumns)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientContextRow>();
 
-  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
-    const baseColumns = [...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov"])].join(", ");
+  if (
+    res.error &&
+    (res.error.code === "42703" || /column/i.test(res.error.message))
+  ) {
+    const midColumns = [
+      ...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov", "visual_design_system"]),
+    ].join(", ");
+    res = await supabase
+      .from("clients")
+      .select(midColumns)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientContextRow>();
+  }
+
+  if (
+    res.error &&
+    (res.error.code === "42703" || /column/i.test(res.error.message))
+  ) {
+    const baseColumns = [...new Set([...CLIENT_CONTEXT_COLUMNS, "core_pov"])].join(
+      ", ",
+    );
     res = await supabase
       .from("clients")
       .select(baseColumns)
@@ -153,13 +273,24 @@ export async function getClientBusinessContext(
       commercialDetails: data.commercial_details ?? null,
       deliveryApproach: data.delivery_approach ?? null,
       businessPositioning: data.business_positioning ?? null,
+      businessMessaging: data.business_messaging ?? null,
       questionsAndDoubts: data.questions_and_doubts ?? null,
       bannedTopics: data.banned_topics ?? [],
       approvedProof: data.approved_proof ?? [],
 
+      structuredIcp: parseStructuredIcp(data.structured_icp, {
+        primaryIcp: data.primary_icp,
+        audienceUnderstanding: data.audience_understanding ?? null,
+        painPoints: data.pain_points ?? null,
+      }),
+      structuredOffer: parseStructuredOffer(data.structured_offer, {
+        mainOffer: data.main_offer,
+        deliveryApproach: data.delivery_approach ?? null,
+        commercialDetails: data.commercial_details ?? null,
+      }),
+
       founderName: data.founder_name,
       roleAndWork: data.role_and_work ?? null,
-      // Deliberately map legacy core_pov if personal_positioning is not yet set
       personalPositioning: data.personal_positioning ?? data.core_pov ?? null,
       personalReaders: data.personal_readers ?? null,
       contentPillars: parseStringArray(data.content_pillars),
@@ -173,7 +304,8 @@ export async function getClientBusinessContext(
       businessMentions: data.business_mentions ?? null,
       visualDesignSystem: parseVisualDesignSystem(data.visual_design_system),
 
-      profileRevision: typeof data.profile_revision === "number" ? data.profile_revision : 1,
+      profileRevision:
+        typeof data.profile_revision === "number" ? data.profile_revision : 1,
     },
   };
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { FileText } from "lucide-react";
 
 import {
@@ -15,9 +16,13 @@ import { getClientBusinessContext } from "./queries";
 export async function BusinessContextSection({
   clientId,
   role,
+  visualReferencesSlot,
+  profileDocsSlot,
 }: {
   clientId: string;
   role: EffectiveClientRole;
+  visualReferencesSlot?: ReactNode;
+  profileDocsSlot?: ReactNode;
 }) {
   const result = await getClientBusinessContext(clientId);
 
@@ -26,11 +31,12 @@ export async function BusinessContextSection({
       <CardHeader>
         <div className="flex items-center gap-2">
           <FileText aria-hidden="true" className="h-5 w-5 text-link" />
-          <CardTitle>Personal Brand &amp; Context</CardTitle>
+          <CardTitle>Business &amp; Profile Setup</CardTitle>
         </div>
         <CardDescription>
-          Your personal brand identity, voice, visual design system, and company adjacency
-          that Planning, Drafting, Graphic Briefs, and QA draw from.
+          Configure your personal brand, company positioning, ideal client,
+          offer, visual design system, and strategy documents that power
+          Calendar, Planning, Drafting, and Graphic Briefs.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -39,6 +45,8 @@ export async function BusinessContextSection({
             clientId={clientId}
             role={role}
             context={result.context}
+            visualReferencesSlot={visualReferencesSlot}
+            profileDocsSlot={profileDocsSlot}
           />
         ) : (
           <p className="text-small text-danger-strong">

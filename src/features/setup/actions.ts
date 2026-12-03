@@ -44,52 +44,48 @@ export async function saveBusinessContextAction(
   }
 
   const parsed = businessContextFormSchema.safeParse({
-    // Business profile
-    name: formData.get("name"),
-    industry: formData.get("industry") ?? "",
-    businessDescription: formData.get("businessDescription") ?? "",
-    primaryIcp: formData.get("primaryIcp") ?? "",
-    audienceUnderstanding: formData.get("audienceUnderstanding") ?? "",
-    painPoints: formData.get("painPoints") ?? "",
-    mainOffer: formData.get("mainOffer") ?? "",
-    commercialDetails: formData.get("commercialDetails") ?? "",
-    deliveryApproach: formData.get("deliveryApproach") ?? "",
-    businessPositioning: formData.get("businessPositioning") ?? "",
-    questionsAndDoubts: formData.get("questionsAndDoubts") ?? "",
-    bannedTopics: formData.get("bannedTopics") ?? "",
-    approvedProof: formData.get("approvedProof") ?? "",
-
-    // Personal-brand profile
+    // Personal Brand
     founderName: formData.get("founderName") ?? "",
     roleAndWork: formData.get("roleAndWork") ?? "",
     personalPositioning: formData.get("personalPositioning") ?? "",
     personalReaders: formData.get("personalReaders") ?? "",
     contentPillars: formData.get("contentPillars") ?? "",
     principles: formData.get("principles") ?? "",
-    voiceGuide: formData.get("voiceGuide") ?? "",
-    founderVoiceSample: formData.get("founderVoiceSample") ?? "",
-    phrasesToUse: formData.get("phrasesToUse") ?? "",
-    phrasesToAvoid: formData.get("phrasesToAvoid") ?? "",
-    boundaries: formData.get("boundaries") ?? "",
     businessMentions: formData.get("businessMentions") ?? "",
 
+    // Company
+    name: formData.get("name"),
+    industry: formData.get("industry") ?? "",
+    businessDescription: formData.get("businessDescription") ?? "",
+    businessPositioning: formData.get("businessPositioning") ?? "",
+    businessMessaging: formData.get("businessMessaging") ?? "",
+
+    // Your Ideal Client
+    icpJobTitle: formData.get("icpJobTitle") ?? "",
+    icpDepartment: formData.get("icpDepartment") ?? "",
+    icpIndustry: formData.get("icpIndustry") ?? "",
+    icpGeographicMarket: formData.get("icpGeographicMarket") ?? "",
+    icpSeniorityLevel: formData.get("icpSeniorityLevel") ?? "",
+    icpCompanySize: formData.get("icpCompanySize") ?? "",
+    icpMindset: formData.get("icpMindset") ?? "",
+    icpPainPointsJson: formData.get("icpPainPointsJson") ?? "[]",
+
+    // Your Offer
+    offerWhatClientGets: formData.get("offerWhatClientGets") ?? "",
+    offerHowDelivered: formData.get("offerHowDelivered") ?? "",
+    offerWhatsIncluded: formData.get("offerWhatsIncluded") ?? "",
+    offerGuarantees: formData.get("offerGuarantees") ?? "",
+    offerPricingStructure: formData.get("offerPricingStructure") ?? "",
+    offerProprietaryProcess: formData.get("offerProprietaryProcess") ?? "",
+
     // Visual & Design System
-    designColorPalette: formData.get("designColorPalette") ?? "",
-    designBackgroundTheme: formData.get("designBackgroundTheme") ?? "",
+    designPrimaryColor: formData.get("designPrimaryColor") ?? "",
+    designSecondaryColor: formData.get("designSecondaryColor") ?? "",
+    designAccentColor: formData.get("designAccentColor") ?? "",
+    designNeutralBackground: formData.get("designNeutralBackground") ?? "",
     designTypography: formData.get("designTypography") ?? "",
     designVisualAesthetic: formData.get("designVisualAesthetic") ?? "",
     designAvoidVisuals: formData.get("designAvoidVisuals") ?? "",
-
-    // Voice examples
-    voiceExample1Label: formData.get("voiceExample1Label") ?? "",
-    voiceExample1Text: formData.get("voiceExample1Text") ?? "",
-    voiceExample1Url: formData.get("voiceExample1Url") ?? "",
-    voiceExample2Label: formData.get("voiceExample2Label") ?? "",
-    voiceExample2Text: formData.get("voiceExample2Text") ?? "",
-    voiceExample2Url: formData.get("voiceExample2Url") ?? "",
-    voiceExample3Label: formData.get("voiceExample3Label") ?? "",
-    voiceExample3Text: formData.get("voiceExample3Text") ?? "",
-    voiceExample3Url: formData.get("voiceExample3Url") ?? "",
   });
 
   if (!parsed.success) {
@@ -115,7 +111,8 @@ export async function saveBusinessContextAction(
     return { error: SAVE_ERROR_COPY, success: null };
   }
 
-  const currentRevision = typeof before.profile_revision === "number" ? before.profile_revision : 1;
+  const currentRevision =
+    typeof before.profile_revision === "number" ? before.profile_revision : 1;
   const update = toClientContextUpdate(parsed.data, currentRevision);
 
   let updateRes = await supabase
@@ -126,16 +123,43 @@ export async function saveBusinessContextAction(
     .select(columns)
     .maybeSingle<ContextColumnValues>();
 
-  if (updateRes.error && (updateRes.error.code === "42703" || /column/i.test(updateRes.error.message))) {
-    const { visual_design_system: _ignored, ...baseUpdate } = update;
-    void _ignored;
+  // Graceful fallback if 20261203050000_structured_profile_context.sql has not been applied yet
+  if (
+    updateRes.error &&
+    (updateRes.error.code === "42703" || /column/i.test(updateRes.error.message))
+  ) {
+    const {
+      business_messaging: _m,
+      structured_icp: _icp,
+      structured_offer: _offer,
+      ...withoutStructured
+    } = update;
+    void _m;
+    void _icp;
+    void _offer;
+
     updateRes = await supabase
       .from("clients")
-      .update(baseUpdate)
+      .update(withoutStructured)
       .eq("id", clientIdResult.data)
       .is("deleted_at", null)
       .select(columns)
       .maybeSingle<ContextColumnValues>();
+
+    if (
+      updateRes.error &&
+      (updateRes.error.code === "42703" || /column/i.test(updateRes.error.message))
+    ) {
+      const { visual_design_system: _v, ...baseUpdate } = withoutStructured;
+      void _v;
+      updateRes = await supabase
+        .from("clients")
+        .update(baseUpdate)
+        .eq("id", clientIdResult.data)
+        .is("deleted_at", null)
+        .select(columns)
+        .maybeSingle<ContextColumnValues>();
+    }
   }
 
   const { data: after, error: updateError } = updateRes;
@@ -165,5 +189,5 @@ export async function saveBusinessContextAction(
 
   revalidatePath(`/client/${clientIdResult.data}/settings`);
 
-  return { error: null, success: "Context profiles saved successfully." };
+  return { error: null, success: "Business & profile setup saved successfully." };
 }

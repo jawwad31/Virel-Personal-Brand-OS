@@ -25,21 +25,42 @@ describe("Two Context Profiles (P01)", () => {
     expect(update.personal_readers).toBeNull();
   });
 
-  it("validates and maps complete business and personal profile input", () => {
+  it("validates and maps complete structured business, ICP, offer, personal brand, and design system input", () => {
     const input = {
-      name: "Virel Labs",
-      industry: "B2B SaaS",
-      businessDescription: "AI Operating System for LinkedIn content.",
-      primaryIcp: "Founders and CMOs",
-      audienceUnderstanding: "They want organic reach without generic fluff.",
-      painPoints: "Ghostwriters lack domain depth; founders have no time.",
-      mainOffer: "Done-with-you content system",
-      commercialDetails: "$3k/month retainer, 30-day guarantee",
-      deliveryApproach: "Sprint-based workflow",
-      businessPositioning: "Evidence-backed vs generic AI wrappers",
-      questionsAndDoubts: "Will this sound like me?",
-      bannedTopics: "crypto\npolitics",
-      approvedProof: "Generated 10M views in Q3\nClosed $200k pipeline",
+      name: "Avelune Collective",
+      industry: "Digital Marketing Fulfillment",
+      businessDescription: "Managed white-label paid media, creative, and AI automation for agencies.",
+      businessPositioning: "Reliable white-label operating partner for growth agencies",
+      businessMessaging: "Scale client fulfillment without payroll risk or hiring overhead.",
+
+      icpJobTitle: "Founder, CEO, Agency Owner",
+      icpDepartment: "Executive / Leadership",
+      icpIndustry: "Marketing & Advertising / Digital Marketing Agency",
+      icpGeographicMarket: "United States",
+      icpSeniorityLevel: "C-suite",
+      icpCompanySize: "1-10 employees",
+      icpMindset: "Growth-oriented agency owners who want reliable fulfillment without managing contractors.",
+      icpPainPointsJson: JSON.stringify([
+        {
+          problem: "Agency can acquire more clients than its current team can fulfill.",
+          cost: "Lost revenue, delayed onboarding, overworked team.",
+          frequency: "Daily",
+          urgency: "High - actively looking for solutions",
+        },
+        {
+          problem: "Growth requires repeatedly hiring and replacing specialists.",
+          cost: "Recruiting expenses, payroll risk, management overhead.",
+          frequency: "Weekly",
+          urgency: "High - actively looking for solutions",
+        },
+      ]),
+
+      offerWhatClientGets: "Dedicated white-label paid media, creative, and AI fulfillment pod.",
+      offerHowDelivered: "Async daily execution with one monthly agency-partner strategy call.",
+      offerWhatsIncluded: "Meta Ads, Google Ads, Paid Ad Creative Production, CRM automation.",
+      offerGuarantees: "14-Day Free Fulfillment Trial on one active client account.",
+      offerPricingStructure: "Fixed per-account monthly retainer in USD.",
+      offerProprietaryProcess: "1. Sell -> 2. Activate -> 3. Fulfill -> 4. Scale.",
 
       founderName: "Alex Rivera",
       roleAndWork: "Founder & Technical Lead",
@@ -47,16 +68,15 @@ describe("Two Context Profiles (P01)", () => {
       personalReaders: "Software architects, engineering leaders, technical founders",
       contentPillars: "AI Engineering\nArchitecture Decisions\nTeam Culture",
       principles: "Proof over hype\nCode in production over slides",
-      voiceGuide: "Direct, technical, candid, no fluff",
-      founderVoiceSample: "Most AI wrappers miss the mark because...",
-      phrasesToUse: "systems thinking\nevidence-based",
-      phrasesToAvoid: "game-changing\nsynergy\nrevolutionary",
-      boundaries: "No private client revenue numbers\nNo family topics",
-      businessMentions: "Mention Virel only in bottom-of-funnel posts",
+      businessMentions: "Mention Avelune only in bottom-of-funnel posts",
 
-      voiceExample1Label: "Architecture Breakdown",
-      voiceExample1Text: "Here is why we ditched microservices for a modular monolith...",
-      voiceExample1Url: "https://linkedin.com/in/alex/post/1",
+      designPrimaryColor: "#7C3AED",
+      designSecondaryColor: "#A78BFA",
+      designAccentColor: "#10B981",
+      designNeutralBackground: "#0A0A1A",
+      designTypography: "Headlines: Montserrat Bold, Body: Inter Regular",
+      designVisualAesthetic: "Clean dark editorial schematics",
+      designAvoidVisuals: "Generic glowing AI brains",
     };
 
     const parsed = businessContextFormSchema.safeParse(input);
@@ -64,8 +84,17 @@ describe("Two Context Profiles (P01)", () => {
     if (!parsed.success) return;
 
     const update = toClientContextUpdate(parsed.data, 5);
-    expect(update.name).toBe("Virel Labs");
+    expect(update.name).toBe("Avelune Collective");
     expect(update.profile_revision).toBe(6);
+    expect(update.business_messaging).toContain("without payroll risk");
+    expect(update.structured_icp.jobTitle).toBe("Founder, CEO, Agency Owner");
+    expect(update.structured_icp.painPoints).toHaveLength(2);
+    expect(update.primary_icp).toContain("Job Title: Founder, CEO, Agency Owner");
+    expect(update.pain_points).toContain("Daily");
+    expect(update.structured_offer.guarantees).toContain("14-Day Free Fulfillment Trial");
+    expect(update.main_offer).toContain("Dedicated white-label");
+    expect(update.visual_design_system.primaryColor).toBe("#7C3AED");
+    expect(update.visual_design_system.colorPalette).toContain("Primary: #7C3AED");
     expect(update.role_and_work).toBe("Founder & Technical Lead");
     expect(update.personal_positioning).toBe("Engineering leadership and pragmatic AI systems");
     expect(update.personal_readers).toBe("Software architects, engineering leaders, technical founders");
@@ -74,15 +103,10 @@ describe("Two Context Profiles (P01)", () => {
       "Architecture Decisions",
       "Team Culture",
     ]);
-    expect(update.banned_topics).toEqual(["crypto", "politics"]);
-    expect(update.approved_proof).toEqual([
-      "Generated 10M views in Q3",
-      "Closed $200k pipeline",
-    ]);
-    expect(update.phrases_to_use).toEqual(["systems thinking", "evidence-based"]);
-    expect(update.phrases_to_avoid).toEqual(["game-changing", "synergy", "revolutionary"]);
-    expect(update.founder_voice_examples).toHaveLength(1);
-    expect(update.founder_voice_examples[0].label).toBe("Architecture Breakdown");
+    // Archived Voice & Guardrails columns are intentionally omitted (non-destructive)
+    expect("banned_topics" in update).toBe(false);
+    expect("approved_proof" in update).toBe(false);
+    expect("founder_voice_sample" in update).toBe(false);
   });
 
   it("enforces scoped admin editing and denies Account Users", () => {

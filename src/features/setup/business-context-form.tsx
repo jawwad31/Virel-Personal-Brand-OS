@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  Briefcase,
   Building2,
-  Mic,
+  FileText,
   Palette,
-  ShieldAlert,
+  Plus,
+  Target,
+  Trash2,
   User,
   type LucideIcon,
 } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,70 +32,29 @@ import {
 } from "./actions";
 import type { ClientBusinessContext } from "./queries";
 import {
-  businessContextFormSchema,
-  type BusinessContextFormInput,
+  ICP_COMPANY_SIZES,
+  ICP_SENIORITY_LEVELS,
+  PAIN_POINT_FREQUENCIES,
+  PAIN_POINT_URGENCIES,
+  type IcpPainPoint,
 } from "./schemas";
 
-type TabId =
-  | "personal_profile"
-  | "personal_voice"
+type SubTabId =
+  | "personal_brand"
+  | "company"
+  | "ideal_client"
+  | "offer"
   | "visual_design"
-  | "company_adjacency"
-  | "guardrails";
+  | "profile_docs";
 
-const TABS: SegmentedNavigationItem<TabId>[] = [
-  { id: "personal_profile", label: "Personal Brand", icon: User },
-  { id: "personal_voice", label: "Voice & Style", icon: Mic },
+const SUB_TABS: SegmentedNavigationItem<SubTabId>[] = [
+  { id: "personal_brand", label: "Personal Brand", icon: User },
+  { id: "company", label: "Company", icon: Building2 },
+  { id: "ideal_client", label: "Your Ideal Client", icon: Target },
+  { id: "offer", label: "Your Offer", icon: Briefcase },
   { id: "visual_design", label: "Visual & Design System", icon: Palette },
-  { id: "company_adjacency", label: "Company & Offer", icon: Building2 },
-  { id: "guardrails", label: "Guardrails & Proof", icon: ShieldAlert },
+  { id: "profile_docs", label: "Profile Docs", icon: FileText },
 ];
-
-const FIELD_TABS: Record<keyof BusinessContextFormInput, TabId> = {
-  founderName: "personal_profile",
-  roleAndWork: "personal_profile",
-  personalPositioning: "personal_profile",
-  personalReaders: "personal_profile",
-  contentPillars: "personal_profile",
-  principles: "personal_profile",
-
-  voiceGuide: "personal_voice",
-  founderVoiceSample: "personal_voice",
-  phrasesToUse: "personal_voice",
-  phrasesToAvoid: "personal_voice",
-  voiceExample1Label: "personal_voice",
-  voiceExample1Text: "personal_voice",
-  voiceExample1Url: "personal_voice",
-  voiceExample2Label: "personal_voice",
-  voiceExample2Text: "personal_voice",
-  voiceExample2Url: "personal_voice",
-  voiceExample3Label: "personal_voice",
-  voiceExample3Text: "personal_voice",
-  voiceExample3Url: "personal_voice",
-
-  designColorPalette: "visual_design",
-  designBackgroundTheme: "visual_design",
-  designTypography: "visual_design",
-  designVisualAesthetic: "visual_design",
-  designAvoidVisuals: "visual_design",
-
-  name: "company_adjacency",
-  industry: "company_adjacency",
-  businessDescription: "company_adjacency",
-  deliveryApproach: "company_adjacency",
-  businessPositioning: "company_adjacency",
-  primaryIcp: "company_adjacency",
-  audienceUnderstanding: "company_adjacency",
-  painPoints: "company_adjacency",
-  mainOffer: "company_adjacency",
-  commercialDetails: "company_adjacency",
-  questionsAndDoubts: "company_adjacency",
-  businessMentions: "company_adjacency",
-
-  approvedProof: "guardrails",
-  bannedTopics: "guardrails",
-  boundaries: "guardrails",
-};
 
 function toLines(values: string[] | undefined) {
   if (!values || !Array.isArray(values)) return "";
@@ -119,589 +81,1023 @@ function SectionIntro({
   );
 }
 
-function FieldBlock({
+const SELECT_CLASS =
+  "h-10 w-full rounded-control border border-border-grey bg-white px-3 text-body text-near-black focus:border-brand-purple focus:outline-none disabled:bg-soft-white disabled:text-muted-foreground";
+
+function ColorRow({
   label,
   name,
   value,
-  as = "input",
-  type = "text",
-  rows,
-  maxLength,
-  required,
   placeholder,
-  helperText,
+  fallbackSwatch,
   readOnly,
-  error,
+  onChange,
 }: {
   label: string;
-  name: keyof BusinessContextFormInput;
+  name: string;
   value: string;
-  as?: "input" | "textarea";
-  type?: "text" | "url";
-  rows?: number;
-  maxLength: number;
-  required?: boolean;
-  placeholder?: string;
-  helperText?: string;
+  placeholder: string;
+  fallbackSwatch: string;
   readOnly: boolean;
-  error?: string;
+  onChange: (next: string) => void;
 }) {
+  const isHex = /^#[0-9a-fA-F]{6}$/.test(value.trim());
+  const swatchValue = isHex ? value.trim() : fallbackSwatch;
+
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={readOnly ? undefined : name} className="text-small font-medium text-near-black">
-        {label}
-        {required ? <span className="ml-1 text-danger-strong">*</span> : null}
+    <div className="grid grid-cols-[auto_150px_1fr] items-center gap-3">
+      <label className="relative flex h-10 w-10 cursor-pointer items-center justify-center overflow-hidden rounded-control border border-border-grey bg-soft-white">
+        <input
+          type="color"
+          aria-label={`${label} color picker`}
+          disabled={readOnly}
+          value={swatchValue}
+          onChange={(e) => onChange(e.target.value.toUpperCase())}
+          className="h-12 w-12 cursor-pointer border-0 bg-transparent p-0"
+        />
       </label>
+      <span className="text-small font-medium text-near-black">{label}</span>
       {readOnly ? (
-        <p className="min-h-10 whitespace-pre-line break-words rounded-control border border-border-grey bg-soft-white px-3.5 py-2.5 text-body text-near-black">
+        <p className="min-h-10 rounded-control border border-border-grey bg-soft-white px-3.5 py-2 text-body font-mono text-near-black">
           {value || <span className="text-muted-foreground">Not set</span>}
         </p>
-      ) : as === "textarea" ? (
-        <Textarea
-          id={name}
-          name={name}
-          rows={rows}
-          defaultValue={value}
-          placeholder={placeholder}
-          maxLength={maxLength}
-          required={required}
-          className={cn(error && "border-danger focus-visible:ring-danger/50")}
-        />
       ) : (
         <Input
           id={name}
           name={name}
-          type={type}
-          defaultValue={value}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          maxLength={maxLength}
-          required={required}
-          className={cn(error && "border-danger focus-visible:ring-danger/50")}
+          maxLength={40}
+          className="font-mono"
         />
       )}
-      {error ? (
-        <p className="text-caption text-danger-strong">{error}</p>
-      ) : helperText ? (
-        <p className="text-caption text-muted-foreground">{helperText}</p>
-      ) : null}
     </div>
   );
 }
 
-const initialState: SaveBusinessContextState = { error: null, success: null };
+const EMPTY_PAIN_POINT: IcpPainPoint = {
+  problem: "",
+  cost: "",
+  frequency: "",
+  urgency: "",
+};
+
+const INITIAL_SAVE_STATE: SaveBusinessContextState = {
+  error: null,
+  success: null,
+};
 
 export function BusinessContextForm({
   clientId,
   role,
   context,
+  visualReferencesSlot,
+  profileDocsSlot,
 }: {
   clientId: string;
   role: EffectiveClientRole;
   context: ClientBusinessContext;
+  visualReferencesSlot?: ReactNode;
+  profileDocsSlot?: ReactNode;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>("personal_profile");
-  const [state, formAction, isPending] = useActionState(
-    saveBusinessContextAction.bind(null, clientId),
-    initialState,
+  const canEdit = canRoleManageClientSetup(role);
+  const readOnly = !canEdit;
+
+  const [activeTab, setActiveTab] = useState<SubTabId>("personal_brand");
+
+  // Controlled state for character counters, color pickers, and dynamic pain points
+  const [icpMindset, setIcpMindset] = useState(context.structuredIcp.mindset);
+  const [offerProprietaryProcess, setOfferProprietaryProcess] = useState(
+    context.structuredOffer.proprietaryProcess,
   );
-  const [validationErrors, setValidationErrors] = useState<
-    Partial<Record<keyof BusinessContextFormInput, string>>
-  >({});
-  const isReadOnly = !canRoleManageClientSetup(role);
+  const [painPoints, setPainPoints] = useState<IcpPainPoint[]>(() =>
+    context.structuredIcp.painPoints.length > 0
+      ? context.structuredIcp.painPoints
+      : [{ ...EMPTY_PAIN_POINT }, { ...EMPTY_PAIN_POINT }],
+  );
 
-  useEffect(() => {
-    if (!state.success) return;
-    const timer = setTimeout(() => setValidationErrors({}), 0);
-    return () => clearTimeout(timer);
-  }, [state.success]);
+  const [primaryColor, setPrimaryColor] = useState(
+    context.visualDesignSystem.primaryColor,
+  );
+  const [secondaryColor, setSecondaryColor] = useState(
+    context.visualDesignSystem.secondaryColor,
+  );
+  const [accentColor, setAccentColor] = useState(
+    context.visualDesignSystem.accentColor,
+  );
+  const [neutralBackground, setNeutralBackground] = useState(
+    context.visualDesignSystem.neutralBackground ||
+      context.visualDesignSystem.backgroundTheme,
+  );
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    if (isReadOnly) return;
-    const formData = new FormData(event.currentTarget);
-    const rawData = Object.fromEntries(
-      Object.keys(FIELD_TABS).map((field) => [
-        field,
-        (formData.get(field) as string) || "",
-      ]),
+  const boundAction = saveBusinessContextAction.bind(null, clientId);
+  const [state, formAction, isPending] = useActionState(
+    boundAction,
+    INITIAL_SAVE_STATE,
+  );
+
+  function updatePainPoint(
+    index: number,
+    field: keyof IcpPainPoint,
+    value: string,
+  ) {
+    setPainPoints((prev) =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, [field]: value } : item,
+      ),
     );
-    const parsed = businessContextFormSchema.safeParse(rawData);
-    if (parsed.success) {
-      setValidationErrors({});
-      return;
-    }
-
-    event.preventDefault();
-    const errors: Partial<Record<keyof BusinessContextFormInput, string>> = {};
-    for (const issue of parsed.error.issues) {
-      const field = issue.path[0] as keyof BusinessContextFormInput;
-      errors[field] ??= issue.message;
-    }
-    setValidationErrors(errors);
-    const firstField = Object.keys(errors)[0] as keyof BusinessContextFormInput;
-    if (!firstField) return;
-    setActiveTab(FIELD_TABS[firstField]);
-    setTimeout(() => document.getElementById(firstField)?.focus(), 50);
   }
 
-  const example = (index: 0 | 1 | 2) => context.founderVoiceExamples[index];
+  function addPainPoint() {
+    if (painPoints.length >= 10) return;
+    setPainPoints((prev) => [...prev, { ...EMPTY_PAIN_POINT }]);
+  }
+
+  function removePainPoint(index: number) {
+    setPainPoints((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  const showSaveBar = canEdit && activeTab !== "profile_docs";
 
   return (
-    <form action={formAction} noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-surface-container-high px-2.5 py-0.5 text-caption font-semibold text-on-surface">
-            Profile Revision #{context.profileRevision}
-          </span>
-          <span className="text-caption text-muted-foreground">
-            Personal-brand-first context (company &amp; offer act as brand adjacency)
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <SegmentedNavigation
+        items={SUB_TABS}
+        activeId={activeTab}
+        onChange={setActiveTab}
+      />
 
-      {isReadOnly ? (
-        <p className="rounded-control border border-border-grey bg-soft-white px-3 py-2 text-small font-medium text-muted-foreground">
-          Account Users can view Settings but cannot edit context profiles.
+      {state.error ? (
+        <p
+          role="alert"
+          className="rounded-control border border-danger/30 bg-danger/10 px-4 py-3 text-small text-danger-strong"
+        >
+          {state.error}
+        </p>
+      ) : null}
+      {state.success ? (
+        <p
+          role="status"
+          className="rounded-control border border-success/30 bg-success/10 px-4 py-3 text-small text-success-strong"
+        >
+          {state.success}
         </p>
       ) : null}
 
-      <SegmentedNavigation items={TABS} activeId={activeTab} onChange={setActiveTab} />
+      <form action={formAction} className="flex flex-col gap-6">
+        <input
+          type="hidden"
+          name="icpPainPointsJson"
+          value={JSON.stringify(painPoints)}
+        />
 
-      {/* Tab 1 (Default): Personal Brand */}
-      <div hidden={activeTab !== "personal_profile"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={User}
-          title="Personal Brand (Primary Identity)"
-          description="Who you are, the intellectual territory you own, your audience layers, content pillars, and practitioner principles."
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FieldBlock
-            label="Founder / Personal Brand Name"
-            name="founderName"
-            value={context.founderName ?? ""}
-            placeholder="e.g. Jawad"
-            maxLength={200}
-            readOnly={isReadOnly}
-            error={validationErrors.founderName}
+        {/* 1. PERSONAL BRAND */}
+        <section
+          className={cn(
+            "flex flex-col gap-5",
+            activeTab !== "personal_brand" && "hidden",
+          )}
+        >
+          <SectionIntro
+            icon={User}
+            title="Personal Brand"
+            description="Who you are, what you stand for, who reads your content, and the content pillars Virel plans around."
           />
-          <FieldBlock
-            label="Role & Practitioner Background"
-            name="roleAndWork"
-            value={context.roleAndWork ?? ""}
-            placeholder="e.g. Marketing systems practitioner, automation builder, agency operator"
-            maxLength={2_000}
-            helperText="What you personally build, test, manage, and operate."
-            readOnly={isReadOnly}
-            error={validationErrors.roleAndWork}
-          />
-        </div>
-        <FieldBlock
-          label="Core Positioning & Intellectual Territory"
-          name="personalPositioning"
-          value={context.personalPositioning ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          placeholder="e.g. MARKETING × AI × AUTOMATION — Practitioner + Operator + Systems Thinker (tool-agnostic)."
-          helperText="The worldview you want to be known for and why peers/operators follow you."
-          readOnly={isReadOnly}
-          error={validationErrors.personalPositioning}
-        />
-        <FieldBlock
-          label="Audience Architecture (Core / Adjacent / Discovery)"
-          name="personalReaders"
-          value={context.personalReaders ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Practitioners, peers, founders, and broader discovery readers (broader than just company buyers)."
-          readOnly={isReadOnly}
-          error={validationErrors.personalReaders}
-        />
-        <FieldBlock
-          label="Content Pillars (one per line)"
-          name="contentPillars"
-          value={toLines(context.contentPillars)}
-          as="textarea"
-          rows={5}
-          maxLength={2_000}
-          placeholder={"Performance Marketing\nCreative Strategy & AI Advertising\nAI & Emerging Technology\nAutomation & Business Systems\nCRM, Customer Journey & AI Agents"}
-          helperText="Durable disciplines your personal brand covers. Used across Post Planning and Standalone Creation."
-          readOnly={isReadOnly}
-          error={validationErrors.contentPillars}
-        />
-        <FieldBlock
-          label="Operating Principles & Core Beliefs"
-          name="principles"
-          value={context.principles ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          placeholder="e.g. Principle → Strategy → System → Workflow → Tool. Practitioner-first: what actually happens in practice."
-          helperText="Approved beliefs, practitioner worldview, and strong industry points of view."
-          readOnly={isReadOnly}
-          error={validationErrors.principles}
-        />
-      </div>
 
-      {/* Tab 2: Voice & Style */}
-      <div hidden={activeTab !== "personal_voice"} className="flex flex-col gap-5">
-        <SectionIntro
-          icon={Mic}
-          title="Voice & Writing Style"
-          description="Calibrate tone, cadence, phrases, and style-only reference samples."
-        />
-        <FieldBlock
-          label="Voice style guide"
-          name="voiceGuide"
-          value={context.voiceGuide ?? ""}
-          as="textarea"
-          rows={4}
-          maxLength={4_000}
-          helperText="Style preferences, cadence, and formatting guidelines."
-          readOnly={isReadOnly}
-          error={validationErrors.voiceGuide}
-        />
-        <FieldBlock
-          label="Your writing sample"
-          name="founderVoiceSample"
-          value={context.founderVoiceSample ?? ""}
-          as="textarea"
-          rows={4}
-          maxLength={4_000}
-          helperText="A representative post written in your authentic voice."
-          readOnly={isReadOnly}
-          error={validationErrors.founderVoiceSample}
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FieldBlock
-            label="Phrases to use"
-            name="phrasesToUse"
-            value={toLines(context.phrasesToUse)}
-            as="textarea"
-            rows={3}
-            maxLength={2_000}
-            helperText="One per line."
-            readOnly={isReadOnly}
-            error={validationErrors.phrasesToUse}
-          />
-          <FieldBlock
-            label="Phrases to avoid"
-            name="phrasesToAvoid"
-            value={toLines(context.phrasesToAvoid)}
-            as="textarea"
-            rows={3}
-            maxLength={2_000}
-            helperText="One per line."
-            readOnly={isReadOnly}
-            error={validationErrors.phrasesToAvoid}
-          />
-        </div>
-        <div className="flex flex-col gap-4">
-          <div>
-            <h4 className="text-small font-semibold text-near-black">Style-only inspiration examples</h4>
-            <p className="mt-1 text-caption text-muted-foreground">
-              Up to 3 style inspiration posts. Influences cadence only; never claims or facts.
-            </p>
-          </div>
-          {([1, 2, 3] as const).map((number, index) => (
-            <div key={number} className="grid grid-cols-1 gap-3 rounded-control border border-border-grey bg-soft-white p-3">
-              <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
-                Inspiration example {number}
-              </p>
-              <FieldBlock
-                label="Label"
-                name={`voiceExample${number}Label`}
-                value={example(index as 0 | 1 | 2)?.label ?? ""}
-                maxLength={120}
-                readOnly={isReadOnly}
-                error={validationErrors[`voiceExample${number}Label`]}
-              />
-              <FieldBlock
-                label="Post text"
-                name={`voiceExample${number}Text`}
-                value={example(index as 0 | 1 | 2)?.text ?? ""}
-                as="textarea"
-                rows={5}
-                maxLength={6_000}
-                readOnly={isReadOnly}
-                error={validationErrors[`voiceExample${number}Text`]}
-              />
-              <FieldBlock
-                label="Attribution URL (optional)"
-                name={`voiceExample${number}Url`}
-                value={example(index as 0 | 1 | 2)?.attributionUrl ?? ""}
-                type="url"
-                maxLength={2_000}
-                readOnly={isReadOnly}
-                error={validationErrors[`voiceExample${number}Url`]}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="founderName"
+                className="text-small font-medium text-near-black"
+              >
+                Founder / Author name
+              </label>
+              <Input
+                id="founderName"
+                name="founderName"
+                defaultValue={context.founderName ?? ""}
+                readOnly={readOnly}
+                maxLength={200}
+                placeholder="e.g. Jawad"
               />
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Tab 3 (NEW): Visual & Design System */}
-      <div hidden={activeTab !== "visual_design"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={Palette}
-          title="Visual & Design System"
-          description="Your brand colors, background theme, typography, and visual rules — injected directly into every Step 7 Graphic Design Brief prompt alongside your Visual Reference Library."
-        />
-        <FieldBlock
-          label="Color palette & hex codes"
-          name="designColorPalette"
-          value={context.visualDesignSystem.colorPalette}
-          as="textarea"
-          rows={3}
-          maxLength={1_000}
-          placeholder="e.g. Base canvas: warm off-white #FAF9F6; Primary ink: deep charcoal #1A1A1E; Primary accent: signal orange #F5A623; Secondary muted slate: #64748B."
-          helperText="Exact hex codes and how primary/accent colors should be balanced."
-          readOnly={isReadOnly}
-          error={validationErrors.designColorPalette}
-        />
-        <FieldBlock
-          label="Background & canvas theme"
-          name="designBackgroundTheme"
-          value={context.visualDesignSystem.backgroundTheme}
-          maxLength={600}
-          placeholder="e.g. Warm matte editorial paper / clean off-white canvas with soft studio daylight (or dark obsidian #0B0D12)"
-          helperText="Preferred background mood, lighting, and light vs. dark mode."
-          readOnly={isReadOnly}
-          error={validationErrors.designBackgroundTheme}
-        />
-        <FieldBlock
-          label="Typography & font direction"
-          name="designTypography"
-          value={context.visualDesignSystem.typography}
-          as="textarea"
-          rows={2}
-          maxLength={800}
-          placeholder="e.g. Bold geometric sans-serif headlines (Inter / Sora / Neue Haas Grotesk) + crisp monospace micro-labels (JetBrains Mono)."
-          helperText="Font pairing, weight, and label styling."
-          readOnly={isReadOnly}
-          error={validationErrors.designTypography}
-        />
-        <FieldBlock
-          label="Visual aesthetic & art direction"
-          name="designVisualAesthetic"
-          value={context.visualDesignSystem.visualAesthetic}
-          as="textarea"
-          rows={3}
-          maxLength={1_500}
-          placeholder="e.g. Clean editorial illustrations, tactile physical metaphors, crisp system architecture diagrams, generous negative space, mobile-first legibility."
-          helperText="Overall visual personality and illustration/diagram styles you love."
-          readOnly={isReadOnly}
-          error={validationErrors.designVisualAesthetic}
-        />
-        <FieldBlock
-          label="Visual patterns to avoid"
-          name="designAvoidVisuals"
-          value={context.visualDesignSystem.avoidVisuals}
-          as="textarea"
-          rows={2}
-          maxLength={1_000}
-          placeholder="e.g. Generic heading + text + bulleted pointers + footer box cards, neon AI brain clichés, cheesy stock photos, watermarks, cluttered slides."
-          helperText="Hard negative rules appended to every Graphic Design Brief prompt."
-          readOnly={isReadOnly}
-          error={validationErrors.designAvoidVisuals}
-        />
-      </div>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="roleAndWork"
+                className="text-small font-medium text-near-black"
+              >
+                Role &amp; real-world work
+              </label>
+              <Input
+                id="roleAndWork"
+                name="roleAndWork"
+                defaultValue={context.roleAndWork ?? ""}
+                readOnly={readOnly}
+                maxLength={2_000}
+                placeholder="e.g. Founder & Systems Architect building AI marketing operations"
+              />
+            </div>
+          </div>
 
-      {/* Tab 4: Company & Offer (Adjacency) */}
-      <div hidden={activeTab !== "company_adjacency"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={Building2}
-          title="Company & Offer (Brand Adjacency)"
-          description="Operating context for your company (e.g. Avelune Collective). Used as proof, lessons, and natural brand adjacency — not to turn your personal feed into a company sales page."
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FieldBlock
-            label="Company / Workspace name"
-            name="name"
-            value={context.name}
-            maxLength={200}
-            required
-            readOnly={isReadOnly}
-            error={validationErrors.name}
-          />
-          <FieldBlock
-            label="Industry"
-            name="industry"
-            value={context.industry ?? ""}
-            maxLength={200}
-            readOnly={isReadOnly}
-            error={validationErrors.industry}
-          />
-        </div>
-        <FieldBlock
-          label="What the company does"
-          name="businessDescription"
-          value={context.businessDescription ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={4_000}
-          helperText="Concise summary of the business and operating work."
-          readOnly={isReadOnly}
-          error={validationErrors.businessDescription}
-        />
-        <FieldBlock
-          label="How to mention the company (Brand Adjacency rules)"
-          name="businessMentions"
-          value={context.businessMentions ?? ""}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          placeholder="e.g. Mention Avelune naturally as operating lessons, SOPs, and behind-the-scenes systems — never as constant sales pitches."
-          helperText="When and how referencing your company or commercial offer is appropriate."
-          readOnly={isReadOnly}
-          error={validationErrors.businessMentions}
-        />
-        <FieldBlock
-          label="Core buyer ICP"
-          name="primaryIcp"
-          value={context.primaryIcp ?? ""}
-          as="textarea"
-          rows={2}
-          maxLength={2_000}
-          helperText="Who buys the company's offer (used when drafting Commercial / Lead Gen posts)."
-          readOnly={isReadOnly}
-          error={validationErrors.primaryIcp}
-        />
-        <FieldBlock
-          label="Main offer & key pain points"
-          name="mainOffer"
-          value={context.mainOffer ?? ""}
-          as="textarea"
-          rows={2}
-          maxLength={2_000}
-          helperText="Core service/product and deliverables."
-          readOnly={isReadOnly}
-          error={validationErrors.mainOffer}
-        />
-        <FieldBlock
-          label="Buyer pain points"
-          name="painPoints"
-          value={context.painPoints ?? ""}
-          as="textarea"
-          rows={2}
-          maxLength={2_000}
-          readOnly={isReadOnly}
-          error={validationErrors.painPoints}
-        />
-
-        <details className="rounded-control border border-border-subtle bg-soft-white p-3.5">
-          <summary className="cursor-pointer text-small font-medium text-near-black">
-            Optional deeper company &amp; commercial details
-          </summary>
-          <div className="mt-4 flex flex-col gap-4">
-            <FieldBlock
-              label="Delivery approach"
-              name="deliveryApproach"
-              value={context.deliveryApproach ?? ""}
-              as="textarea"
-              rows={2}
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="personalPositioning"
+              className="text-small font-medium text-near-black"
+            >
+              Personal positioning &amp; point of view
+            </label>
+            <Textarea
+              id="personalPositioning"
+              name="personalPositioning"
+              defaultValue={context.personalPositioning ?? ""}
+              readOnly={readOnly}
+              rows={3}
               maxLength={2_000}
-              readOnly={isReadOnly}
-              error={validationErrors.deliveryApproach}
-            />
-            <FieldBlock
-              label="Business positioning"
-              name="businessPositioning"
-              value={context.businessPositioning ?? ""}
-              as="textarea"
-              rows={2}
-              maxLength={2_000}
-              readOnly={isReadOnly}
-              error={validationErrors.businessPositioning}
-            />
-            <FieldBlock
-              label="Audience understanding (optional)"
-              name="audienceUnderstanding"
-              value={context.audienceUnderstanding ?? ""}
-              as="textarea"
-              rows={2}
-              maxLength={2_000}
-              readOnly={isReadOnly}
-              error={validationErrors.audienceUnderstanding}
-            />
-            <FieldBlock
-              label="Commercial details (optional)"
-              name="commercialDetails"
-              value={context.commercialDetails ?? ""}
-              as="textarea"
-              rows={2}
-              maxLength={2_000}
-              readOnly={isReadOnly}
-              error={validationErrors.commercialDetails}
-            />
-            <FieldBlock
-              label="Buyer questions & doubts (optional)"
-              name="questionsAndDoubts"
-              value={context.questionsAndDoubts ?? ""}
-              as="textarea"
-              rows={2}
-              maxLength={2_000}
-              readOnly={isReadOnly}
-              error={validationErrors.questionsAndDoubts}
+              placeholder="What makes your perspective distinct? What do you build and believe?"
             />
           </div>
-        </details>
-      </div>
 
-      {/* Tab 5: Guardrails & Proof */}
-      <div hidden={activeTab !== "guardrails"} className="flex flex-col gap-4">
-        <SectionIntro
-          icon={ShieldAlert}
-          title="Guardrails, Proof & Boundaries"
-          description="Approved factual proof, what the personal brand must never become, and banned subjects."
-        />
-        <FieldBlock
-          label="Approved proof & evidence notes"
-          name="approvedProof"
-          value={toLines(context.approvedProof)}
-          as="textarea"
-          rows={5}
-          maxLength={4_000}
-          helperText="One item per line. Real approved metrics, results, client stories, or factual claims."
-          readOnly={isReadOnly}
-          error={validationErrors.approvedProof}
-        />
-        <FieldBlock
-          label="What the brand must never become (Personal boundaries)"
-          name="boundaries"
-          value={context.boundaries ?? ""}
-          as="textarea"
-          rows={4}
-          maxLength={2_000}
-          placeholder="e.g. Never become a generic AI news/hype account, single-tool educator, generic marketing tips page, agency-growth guru, or Avelune sales channel."
-          helperText="Identity guardrails, confidentiality limits, and sensitive disclosures."
-          readOnly={isReadOnly}
-          error={validationErrors.boundaries}
-        />
-        <FieldBlock
-          label="Banned topics"
-          name="bannedTopics"
-          value={toLines(context.bannedTopics)}
-          as="textarea"
-          rows={3}
-          maxLength={2_000}
-          helperText="Topics, competitors, or claims the writer and research must avoid. One per line."
-          readOnly={isReadOnly}
-          error={validationErrors.bannedTopics}
-        />
-      </div>
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="contentPillars"
+              className="text-small font-medium text-near-black"
+            >
+              Content pillars (one per line)
+            </label>
+            <Textarea
+              id="contentPillars"
+              name="contentPillars"
+              defaultValue={toLines(context.contentPillars)}
+              readOnly={readOnly}
+              rows={4}
+              maxLength={2_000}
+              placeholder={"AI & Automation Systems\nPaid Acquisition & Creative\nAgency Operating Systems"}
+            />
+          </div>
 
-      {state.error ? (
-        <p role="alert" className="rounded-control bg-danger/10 px-3 py-2 text-small font-medium text-danger-strong">{state.error}</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="personalReaders"
+                className="text-small font-medium text-near-black"
+              >
+                Personal readership (peers &amp; practitioners)
+              </label>
+              <Textarea
+                id="personalReaders"
+                name="personalReaders"
+                defaultValue={context.personalReaders ?? ""}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={2_000}
+                placeholder="Marketers, agency owners, media buyers, and operators building real systems."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="principles"
+                className="text-small font-medium text-near-black"
+              >
+                Core operating principles
+              </label>
+              <Textarea
+                id="principles"
+                name="principles"
+                defaultValue={context.principles ?? ""}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={2_000}
+                placeholder="Practitioner-first, evidence over hype, systems over generic tips."
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="businessMentions"
+              className="text-small font-medium text-near-black"
+            >
+              How your company should appear in personal-brand posts
+            </label>
+            <Textarea
+              id="businessMentions"
+              name="businessMentions"
+              defaultValue={context.businessMentions ?? ""}
+              readOnly={readOnly}
+              rows={2}
+              maxLength={2_000}
+              placeholder="e.g. Mention Avelune naturally as operating proof when relevant; keep ~85% of posts educational/authority."
+            />
+          </div>
+        </section>
+
+        {/* 2. COMPANY */}
+        <section
+          className={cn("flex flex-col gap-5", activeTab !== "company" && "hidden")}
+        >
+          <SectionIntro
+            icon={Building2}
+            title="Company"
+            description="Your core business identity, operating reality, positioning, and messaging."
+          />
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="name"
+                className="text-small font-medium text-near-black"
+              >
+                Business name <span className="text-danger-strong">*</span>
+              </label>
+              <Input
+                id="name"
+                name="name"
+                required
+                defaultValue={context.name}
+                readOnly={readOnly}
+                maxLength={200}
+                placeholder="e.g. Avelune Collective"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="industry"
+                className="text-small font-medium text-near-black"
+              >
+                Industry
+              </label>
+              <Input
+                id="industry"
+                name="industry"
+                defaultValue={context.industry ?? ""}
+                readOnly={readOnly}
+                maxLength={200}
+                placeholder="e.g. Performance Marketing & White-Label Fulfillment"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="businessDescription"
+              className="text-small font-medium text-near-black"
+            >
+              Give me a complete picture of what you do{" "}
+              <span className="text-danger-strong">*</span>
+            </label>
+            <p className="text-caption text-muted-foreground">
+              Include: what you sell, how long you&apos;ve been doing it, current
+              revenue, team size, delivery model.
+            </p>
+            <Textarea
+              id="businessDescription"
+              name="businessDescription"
+              defaultValue={context.businessDescription ?? ""}
+              readOnly={readOnly}
+              rows={5}
+              maxLength={5_000}
+              placeholder="Describe what you sell, track record, team size, and delivery model..."
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="businessPositioning"
+              className="text-small font-medium text-near-black"
+            >
+              Business positioning
+            </label>
+            <Textarea
+              id="businessPositioning"
+              name="businessPositioning"
+              defaultValue={context.businessPositioning ?? ""}
+              readOnly={readOnly}
+              rows={4}
+              maxLength={3_000}
+              placeholder="How your company is positioned in the market and why clients pick you over alternatives..."
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="businessMessaging"
+              className="text-small font-medium text-near-black"
+            >
+              Business Messaging
+            </label>
+            <Textarea
+              id="businessMessaging"
+              name="businessMessaging"
+              defaultValue={context.businessMessaging ?? ""}
+              readOnly={readOnly}
+              rows={4}
+              maxLength={3_000}
+              placeholder="Core value propositions, key talking points, and proof-backed messaging pillars..."
+            />
+          </div>
+        </section>
+
+        {/* 3. YOUR IDEAL CLIENT */}
+        <section
+          className={cn(
+            "flex flex-col gap-6",
+            activeTab !== "ideal_client" && "hidden",
+          )}
+        >
+          <SectionIntro
+            icon={Target}
+            title="Your Ideal Client"
+            description="Every module output will be tailored to this exact person."
+          />
+
+          <div className="flex flex-col gap-4 rounded-card border border-border-grey bg-soft-white/50 p-4">
+            <div>
+              <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                ICP Demographics <span className="text-danger-strong">*</span>
+              </h4>
+              <p className="text-caption text-muted-foreground">
+                Break down exactly who your ideal client is.
+              </p>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpJobTitle"
+                  className="text-small font-medium text-near-black"
+                >
+                  Job Title <span className="text-danger-strong">*</span>
+                </label>
+                <Input
+                  id="icpJobTitle"
+                  name="icpJobTitle"
+                  defaultValue={context.structuredIcp.jobTitle}
+                  readOnly={readOnly}
+                  maxLength={300}
+                  placeholder="Founder, CEO, Agency Owner, Managing Director"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpDepartment"
+                  className="text-small font-medium text-near-black"
+                >
+                  Department
+                </label>
+                <Input
+                  id="icpDepartment"
+                  name="icpDepartment"
+                  defaultValue={context.structuredIcp.department}
+                  readOnly={readOnly}
+                  maxLength={200}
+                  placeholder="Executive / Leadership"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpIndustry"
+                  className="text-small font-medium text-near-black"
+                >
+                  Industry <span className="text-danger-strong">*</span>
+                </label>
+                <Input
+                  id="icpIndustry"
+                  name="icpIndustry"
+                  defaultValue={context.structuredIcp.industry}
+                  readOnly={readOnly}
+                  maxLength={300}
+                  placeholder="Marketing & Advertising / Digital Marketing Agency"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpGeographicMarket"
+                  className="text-small font-medium text-near-black"
+                >
+                  Geographic Market <span className="text-danger-strong">*</span>
+                </label>
+                <Input
+                  id="icpGeographicMarket"
+                  name="icpGeographicMarket"
+                  defaultValue={context.structuredIcp.geographicMarket}
+                  readOnly={readOnly}
+                  maxLength={200}
+                  placeholder="United States"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpSeniorityLevel"
+                  className="text-small font-medium text-near-black"
+                >
+                  Seniority Level <span className="text-danger-strong">*</span>
+                </label>
+                <select
+                  id="icpSeniorityLevel"
+                  name="icpSeniorityLevel"
+                  disabled={readOnly}
+                  defaultValue={context.structuredIcp.seniorityLevel}
+                  className={SELECT_CLASS}
+                >
+                  <option value="">Select seniority level</option>
+                  {ICP_SENIORITY_LEVELS.filter(Boolean).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="icpCompanySize"
+                  className="text-small font-medium text-near-black"
+                >
+                  Company Size
+                </label>
+                <select
+                  id="icpCompanySize"
+                  name="icpCompanySize"
+                  disabled={readOnly}
+                  defaultValue={context.structuredIcp.companySize}
+                  className={SELECT_CLASS}
+                >
+                  <option value="">Select company size</option>
+                  {ICP_COMPANY_SIZES.filter(Boolean).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="icpMindset"
+                className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+              >
+                How do they think? What do they care about?{" "}
+                <span className="text-danger-strong">*</span>
+              </label>
+              <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-caption text-success-strong">
+                {icpMindset.length} characters
+              </span>
+            </div>
+            <p className="text-caption text-muted-foreground">
+              What keeps them up at night? What do they value? What are they
+              skeptical of?
+            </p>
+            <Textarea
+              id="icpMindset"
+              name="icpMindset"
+              value={icpMindset}
+              onChange={(e) => setIcpMindset(e.target.value)}
+              readOnly={readOnly}
+              rows={5}
+              maxLength={4_000}
+              placeholder="Describe how they think, what they value, and what they worry about..."
+            />
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                  What problems are they dealing with?{" "}
+                  <span className="text-danger-strong">*</span>
+                </h4>
+                <p className="text-caption text-muted-foreground">
+                  Add at least 2 pain points. Be specific about impact.
+                </p>
+              </div>
+              {!readOnly ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={painPoints.length >= 10}
+                  onClick={addPainPoint}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" /> Add pain point
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col gap-4">
+              {painPoints.map((point, index) => (
+                <div
+                  key={index}
+                  className="flex flex-col gap-3 rounded-card border border-border-grey bg-soft-white/50 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                      Pain Point {index + 1}
+                    </span>
+                    {!readOnly && painPoints.length > 1 ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removePainPoint(index)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-small font-medium text-near-black">
+                      What&apos;s the problem?{" "}
+                      <span className="text-danger-strong">*</span>
+                    </label>
+                    <Input
+                      value={point.problem}
+                      onChange={(e) =>
+                        updatePainPoint(index, "problem", e.target.value)
+                      }
+                      readOnly={readOnly}
+                      maxLength={1_000}
+                      placeholder="Describe the core operational or business problem..."
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-small font-medium text-near-black">
+                      What does this cost them? (money, time, reputation)
+                    </label>
+                    <Textarea
+                      value={point.cost}
+                      onChange={(e) =>
+                        updatePainPoint(index, "cost", e.target.value)
+                      }
+                      readOnly={readOnly}
+                      rows={3}
+                      maxLength={1_500}
+                      placeholder="Lost revenue, delayed onboarding, overworked team, churn risk..."
+                    />
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-small font-medium text-near-black">
+                        How often does this happen?
+                      </label>
+                      <select
+                        disabled={readOnly}
+                        value={point.frequency}
+                        onChange={(e) =>
+                          updatePainPoint(index, "frequency", e.target.value)
+                        }
+                        className={SELECT_CLASS}
+                      >
+                        <option value="">Select frequency</option>
+                        {PAIN_POINT_FREQUENCIES.filter(Boolean).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-small font-medium text-near-black">
+                        How urgent is this?
+                      </label>
+                      <select
+                        disabled={readOnly}
+                        value={point.urgency}
+                        onChange={(e) =>
+                          updatePainPoint(index, "urgency", e.target.value)
+                        }
+                        className={SELECT_CLASS}
+                      >
+                        <option value="">Select urgency</option>
+                        {PAIN_POINT_URGENCIES.filter(Boolean).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. YOUR OFFER */}
+        <section
+          className={cn("flex flex-col gap-5", activeTab !== "offer" && "hidden")}
+        >
+          <SectionIntro
+            icon={Briefcase}
+            title="Your Offer"
+            description="The more specific you are, the more powerful your commercial and authority outputs."
+          />
+
+          <div className="flex flex-col gap-4">
+            <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+              What exactly are you selling?{" "}
+              <span className="text-danger-strong">*</span>
+            </h4>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="offerWhatClientGets"
+                className="text-small font-medium text-near-black"
+              >
+                What does the client actually get?{" "}
+                <span className="text-danger-strong">*</span>
+              </label>
+              <Textarea
+                id="offerWhatClientGets"
+                name="offerWhatClientGets"
+                defaultValue={context.structuredOffer.whatClientGets}
+                readOnly={readOnly}
+                rows={4}
+                maxLength={3_000}
+                placeholder="Concrete deliverable, outcome, or managed service the client receives..."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="offerHowDelivered"
+                className="text-small font-medium text-near-black"
+              >
+                How is it delivered? <span className="text-danger-strong">*</span>
+              </label>
+              <Textarea
+                id="offerHowDelivered"
+                name="offerHowDelivered"
+                defaultValue={context.structuredOffer.howDelivered}
+                readOnly={readOnly}
+                rows={4}
+                maxLength={3_000}
+                placeholder="Communication cadence, activation per client account, async vs meetings..."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="offerWhatsIncluded"
+                className="text-small font-medium text-near-black"
+              >
+                What&apos;s included?
+              </label>
+              <Textarea
+                id="offerWhatsIncluded"
+                name="offerWhatsIncluded"
+                defaultValue={context.structuredOffer.whatsIncluded}
+                readOnly={readOnly}
+                rows={4}
+                maxLength={4_000}
+                placeholder="Detailed breakdown of services, channels, deliverables, and reporting..."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="offerGuarantees"
+                className="text-small font-medium text-near-black"
+              >
+                Guarantees or risk reversal
+              </label>
+              <Textarea
+                id="offerGuarantees"
+                name="offerGuarantees"
+                defaultValue={context.structuredOffer.guarantees}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={2_000}
+                placeholder="e.g. 14-Day Free Fulfillment Trial, performance guarantees, flexible terms..."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="offerPricingStructure"
+                className="text-small font-medium text-near-black"
+              >
+                Pricing structure <span className="text-danger-strong">*</span>
+              </label>
+              <Textarea
+                id="offerPricingStructure"
+                name="offerPricingStructure"
+                defaultValue={context.structuredOffer.pricingStructure}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={2_000}
+                placeholder="Currency, monthly retainers, per-account pricing, setup fees..."
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="offerProprietaryProcess"
+                className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+              >
+                What&apos;s your proprietary process, framework, or system?{" "}
+                <span className="text-danger-strong">*</span>
+              </label>
+              <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-caption text-success-strong">
+                {offerProprietaryProcess.length} characters
+              </span>
+            </div>
+            <p className="text-caption text-muted-foreground">
+              Give it a name. Explain how it works. This is what makes you
+              different.
+            </p>
+            <Textarea
+              id="offerProprietaryProcess"
+              name="offerProprietaryProcess"
+              value={offerProprietaryProcess}
+              onChange={(e) => setOfferProprietaryProcess(e.target.value)}
+              readOnly={readOnly}
+              rows={6}
+              maxLength={4_000}
+              placeholder="Name your framework and break down the steps..."
+            />
+          </div>
+        </section>
+
+        {/* 5. VISUAL & DESIGN SYSTEM */}
+        <section
+          className={cn(
+            "flex flex-col gap-6",
+            activeTab !== "visual_design" && "hidden",
+          )}
+        >
+          <SectionIntro
+            icon={Palette}
+            title="Visual & Design System"
+            description="Your brand colors, typography, and visual style injected directly into Step 7 Graphic Design Brief prompts."
+          />
+
+          <div className="flex flex-col gap-4 rounded-card border border-border-grey bg-soft-white/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                Brand Colors{" "}
+                <span className="font-normal normal-case text-muted-foreground">
+                  (Optional)
+                </span>
+              </h4>
+              <span className="text-caption text-muted-foreground">
+                Leave blank — AI will design from scratch
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <ColorRow
+                label="Primary"
+                name="designPrimaryColor"
+                value={primaryColor}
+                placeholder="#7C3AED"
+                fallbackSwatch="#7C3AED"
+                readOnly={readOnly}
+                onChange={setPrimaryColor}
+              />
+              <ColorRow
+                label="Secondary"
+                name="designSecondaryColor"
+                value={secondaryColor}
+                placeholder="#A78BFA"
+                fallbackSwatch="#A78BFA"
+                readOnly={readOnly}
+                onChange={setSecondaryColor}
+              />
+              <ColorRow
+                label="Accent / CTA"
+                name="designAccentColor"
+                value={accentColor}
+                placeholder="#10B981"
+                fallbackSwatch="#10B981"
+                readOnly={readOnly}
+                onChange={setAccentColor}
+              />
+              <ColorRow
+                label="Neutral / Background"
+                name="designNeutralBackground"
+                value={neutralBackground}
+                placeholder="#0A0A1A"
+                fallbackSwatch="#0A0A1A"
+                readOnly={readOnly}
+                onChange={setNeutralBackground}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="designTypography"
+              className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+            >
+              Typography{" "}
+              <span className="font-normal normal-case text-muted-foreground">
+                (Optional)
+              </span>
+            </label>
+            <Input
+              id="designTypography"
+              name="designTypography"
+              defaultValue={context.visualDesignSystem.typography}
+              readOnly={readOnly}
+              maxLength={800}
+              placeholder="e.g. Headlines: Montserrat Bold, Body: Inter Regular"
+            />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="designVisualAesthetic"
+                className="text-small font-medium text-near-black"
+              >
+                Visual aesthetic / style (Optional)
+              </label>
+              <Textarea
+                id="designVisualAesthetic"
+                name="designVisualAesthetic"
+                defaultValue={context.visualDesignSystem.visualAesthetic}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={1_500}
+                placeholder="e.g. Editorial diagrams, crisp technical schematics, subtle dark matte surfaces, high whitespace."
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="designAvoidVisuals"
+                className="text-small font-medium text-near-black"
+              >
+                Visuals to avoid (Optional)
+              </label>
+              <Textarea
+                id="designAvoidVisuals"
+                name="designAvoidVisuals"
+                defaultValue={context.visualDesignSystem.avoidVisuals}
+                readOnly={readOnly}
+                rows={3}
+                maxLength={1_000}
+                placeholder="e.g. Generic glowing AI brains, corporate stock photos, crowded bulleted box cards."
+              />
+            </div>
+          </div>
+        </section>
+
+        {showSaveBar ? (
+          <div className="flex items-center justify-end border-t border-border-grey pt-4">
+            <Button type="submit" variant="brand" disabled={isPending}>
+              {isPending ? "Saving…" : "Save setup"}
+            </Button>
+          </div>
+        ) : null}
+      </form>
+
+      {/* Embedded Visual Reference Library (kept outside <form> to avoid nested forms) */}
+      {activeTab === "visual_design" && visualReferencesSlot ? (
+        <div className="border-t border-border-grey pt-6">
+          <div className="mb-4">
+            <h3 className="text-body font-semibold text-near-black">
+              Visual Reference Library
+            </h3>
+            <p className="mt-0.5 text-small text-muted-foreground">
+              Upload graphics whose composition and visual storytelling you want
+              Step 7 Graphic Design Brief prompts to emulate alongside your
+              Brand Colors and Typography.
+            </p>
+          </div>
+          {visualReferencesSlot}
+        </div>
       ) : null}
-      {state.success ? (
-        <p className="rounded-control bg-success/10 px-3 py-2 text-small font-medium text-success-strong">{state.success}</p>
+
+      {/* 6. PROFILE DOCS (kept outside <form> to avoid nested forms) */}
+      {activeTab === "profile_docs" && profileDocsSlot ? (
+        <section className="flex flex-col gap-4">
+          <SectionIntro
+            icon={FileText}
+            title="Profile Reference Documents"
+            description="Upload your Personal Brand Strategy or long-term strategy briefs. Virel automatically loads Profile Reference documents during Monthly Calendar Generation, Post Planning, and Drafting."
+          />
+          {profileDocsSlot}
+        </section>
       ) : null}
-      {!isReadOnly ? (
-        <Button type="submit" variant="brand" size="lg" disabled={isPending} className="self-start">
-          {isPending ? "Saving..." : "Save Brand & Context"}
-        </Button>
-      ) : null}
-    </form>
+    </div>
   );
 }
