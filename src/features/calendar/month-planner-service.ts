@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { canAccessClient, canManageIdeas } from "@/lib/access/client-access";
@@ -33,6 +34,11 @@ import {
   type MonthPlanPreviewResult,
   type ProposedMonthSlot,
 } from "./month-planner-schemas";
+import {
+  computeSlotFingerprint,
+  signMonthPlanPreview,
+  verifyMonthPlanPreview,
+} from "./month-planner-token";
 
 export type MonthPlanServiceResult<T> =
   | { ok: true; data: T }
@@ -289,9 +295,19 @@ export async function previewMonthPlan(
     };
   }
 
+  const previewId = randomUUID();
+  const previewToken = signMonthPlanPreview({
+    clientId: verifiedClientId,
+    monthKey,
+    previewId,
+    slots: agentResult.slots,
+  });
+
   return {
     ok: true,
     data: {
+      previewId,
+      previewToken,
       monthKey,
       targetDateCount: targetDates.length,
       slots: agentResult.slots,
@@ -300,8 +316,13 @@ export async function previewMonthPlan(
   };
 }
 
-function buildPillarBriefNotes(slot: ProposedMonthSlot): string {
+function slotMarker(previewId: string, slot: ProposedMonthSlot): string {
+  return `[month-plan:${previewId}:${slot.date}:${computeSlotFingerprint(slot).slice(0, 12)}]`;
+}
+
+function buildPillarBriefNotes(previewId: string, slot: ProposedMonthSlot): string {
   return [
+    slotMarker(previewId, slot),
     `[AI Monthly Calendar Brief]`,
     `Cluster: ${slot.cluster}`,
     `Pillar: ${slot.pillar}`,
@@ -336,7 +357,25 @@ export async function approveMonthPlan(
   }
 
   const { userId, clientId: verifiedClientId } = gate;
-  const { monthKey, slots } = parsed.data;
+  const { monthKey, previewId, previewToken, slots } = parsed.data;
+
+  const verified = verifyMonthPlanPreview({
+    clientId: verifiedClientId,
+    monthKey,
+    previewId,
+    previewToken,
+    slots,
+  });
+  if (!verified.ok) {
+    return {
+      ok: false,
+      code: verified.reason === "expired" ? "PREVIEW_EXPIRED" : "PREVIEW_MISMATCH",
+      message:
+        verified.reason === "expired"
+          ? "This monthly plan preview expired. Generate a fresh preview before approving."
+          : "This approval does not match the reviewed preview. Generate a fresh preview before approving.",
+    };
+  }
 
   const defaults = await getCalendarDefaults(verifiedClientId);
   const today = todayInTimezone(defaults?.settings.timezone);
@@ -350,7 +389,37 @@ export async function approveMonthPlan(
   }
 
   const supabase = await createClient();
+
+  // Load existing slots in this month and any pillar-led briefs already created
+  // under this previewId so retries after a network timeout are strictly idempotent.
+  const existingCalendar = await getCalendarForMonth(verifiedClientId, monthKey);
+  const existingSlots = existingCalendar
+    ? await getCalendarSlots(verifiedClientId, existingCalendar.id)
+    : [];
+  const committedSourceIds = new Set(
+    existingSlots
+      .map((slot) => slot.sourceId)
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  const { data: existingBriefs } = await supabase
+    .from("founder_experiences")
+    .select("id, raw_notes")
+    .eq("client_id", verifiedClientId)
+    .is("deleted_at", null)
+    .like("raw_notes", `%[month-plan:${previewId}:%`)
+    .returns<Array<{ id: string; raw_notes: string | null }>>();
+
+  const briefIdByMarker = new Map<string, string>();
+  for (const row of existingBriefs ?? []) {
+    const firstLine = row.raw_notes?.split("\n")[0]?.trim();
+    if (firstLine?.startsWith(`[month-plan:${previewId}:`)) {
+      briefIdByMarker.set(firstLine, row.id);
+    }
+  }
+
   let addedCount = 0;
+  let alreadyCommittedCount = 0;
   let skippedCount = 0;
   const errors: string[] = [];
 
@@ -364,33 +433,48 @@ export async function approveMonthPlan(
     let sourceType: "founder_experience" | "content_resource" =
       slot.sourceType ?? "founder_experience";
 
-    // For pillar-led slots, create a ready strategy brief entry in founder_experiences
-    // so it integrates cleanly with add_calendar_entry, Replan month, and CalendarDraftingPanel.
-    if (slot.sourceKind === "pillar_led" || !sourceId) {
-      const { data: created, error: createError } = await supabase
-        .from("founder_experiences")
-        .insert({
-          client_id: verifiedClientId,
-          category: "observation",
-          entry_type: "work_log",
-          title: slot.title,
-          what_happened: slot.angle,
-          takeaway: slot.primaryTakeaway,
-          why_it_matters: slot.rationale,
-          raw_notes: buildPillarBriefNotes(slot),
-          readiness: "ready",
-          allow_reuse: false,
-        })
-        .select("id")
-        .maybeSingle<{ id: string }>();
-
-      if (createError || !created) {
-        skippedCount += 1;
-        errors.push(`Could not create brief for ${slot.date}: ${slot.title}`);
+    if (slot.sourceKind === "content_bank" && sourceId) {
+      if (committedSourceIds.has(sourceId)) {
+        alreadyCommittedCount += 1;
         continue;
       }
-      sourceId = created.id;
-      sourceType = "founder_experience";
+    } else {
+      const marker = slotMarker(previewId, slot);
+      const existingBriefId = briefIdByMarker.get(marker);
+      if (existingBriefId) {
+        if (committedSourceIds.has(existingBriefId)) {
+          alreadyCommittedCount += 1;
+          continue;
+        }
+        sourceId = existingBriefId;
+        sourceType = "founder_experience";
+      } else {
+        const { data: created, error: createError } = await supabase
+          .from("founder_experiences")
+          .insert({
+            client_id: verifiedClientId,
+            category: "observation",
+            entry_type: "work_log",
+            title: slot.title,
+            what_happened: slot.angle,
+            takeaway: slot.primaryTakeaway,
+            why_it_matters: slot.rationale,
+            raw_notes: buildPillarBriefNotes(previewId, slot),
+            readiness: "ready",
+            allow_reuse: false,
+          })
+          .select("id")
+          .maybeSingle<{ id: string }>();
+
+        if (createError || !created) {
+          skippedCount += 1;
+          errors.push(`Could not create brief for ${slot.date}: ${slot.title}`);
+          continue;
+        }
+        sourceId = created.id;
+        sourceType = "founder_experience";
+        briefIdByMarker.set(marker, created.id);
+      }
     }
 
     const { data: rpcData, error: rpcError } = await supabase.rpc(
@@ -406,10 +490,16 @@ export async function approveMonthPlan(
 
     const result = rpcData as AddRpcResult | null;
     if (rpcError || !result?.ok || !result.slot_id) {
+      if (result?.code === "SOURCE_UNAVAILABLE" && committedSourceIds.has(sourceId)) {
+        alreadyCommittedCount += 1;
+        continue;
+      }
       skippedCount += 1;
       errors.push(`Skipped ${slot.date} (${slot.title}): ${result?.code ?? "unavailable"}`);
       continue;
     }
+
+    committedSourceIds.add(sourceId);
 
     // Pre-populate draft_brief so CalendarDraftingPanel inherits the exact strategy metadata.
     await supabase
@@ -437,9 +527,11 @@ export async function approveMonthPlan(
     action: "calendar_month_plan_generated",
     entityType: "content_calendar",
     metadata: {
+      preview_id: previewId,
       month: monthKey,
       requested: slots.length,
       added: addedCount,
+      already_committed: alreadyCommittedCount,
       skipped: skippedCount,
     },
   });
@@ -450,8 +542,10 @@ export async function approveMonthPlan(
   return {
     ok: true,
     data: {
+      previewId,
       monthKey,
       addedCount,
+      alreadyCommittedCount,
       skippedCount,
       errors,
     },

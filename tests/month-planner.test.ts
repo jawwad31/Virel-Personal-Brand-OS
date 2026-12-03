@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { computeTargetDates } from "@/features/calendar/month-planner-service";
 import { buildMonthPlannerPrompt } from "@/features/calendar/month-planner-agent";
+import {
+  signMonthPlanPreview,
+  verifyMonthPlanPreview,
+} from "@/features/calendar/month-planner-token";
+import type { ProposedMonthSlot } from "@/features/calendar/month-planner-schemas";
 import { loadProfileReferenceContext } from "@/features/documents/retrieval-service";
 
 describe("monthly calendar planner", () => {
@@ -100,5 +105,115 @@ describe("monthly calendar planner", () => {
       "11111111-1111-4111-8111-111111111111",
     );
     expect(empty).toEqual([]);
+  });
+
+  it("binds approval strictly to the signed preview and rejects tampered, cross-workspace, or expired tokens", () => {
+    const clientId = "11111111-1111-4111-8111-111111111111";
+    const previewId = "33333333-3333-4333-8333-333333333333";
+    const baseTime = 1_700_000_000_000;
+
+    const slotA: ProposedMonthSlot = {
+      date: "2026-12-08",
+      title: "Why CRM latency kills paid acquisition ROI",
+      angle: "Cutting CPL does not fix a 45-minute speed-to-lead bottleneck.",
+      pillar: "AI & Automation Systems",
+      cluster: "Speed-to-Lead Architecture",
+      depthLevel: "practitioner",
+      funnelStage: "Depth",
+      contentGoal: "thought_leadership",
+      postType: "framework",
+      intendedReader: "Performance marketers and agency operators",
+      primaryTakeaway: "Measure CRM routing lag before blaming ad creative.",
+      suggestedFormat: "Text + workflow diagram",
+      sourceKind: "pillar_led",
+      sourceId: null,
+      sourceType: null,
+      rationale: "Anchors the weekly cluster with concrete systems mechanics.",
+    };
+    const slotB: ProposedMonthSlot = {
+      ...slotA,
+      date: "2026-12-10",
+      title: "Human handoff rules for AI qualification agents",
+    };
+
+    const token = signMonthPlanPreview({
+      clientId,
+      monthKey: "2026-12",
+      previewId,
+      slots: [slotA, slotB],
+      nowMs: baseTime,
+    });
+
+    // Exact match passes
+    expect(
+      verifyMonthPlanPreview({
+        clientId,
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [slotA, slotB],
+        nowMs: baseTime + 60_000,
+      }),
+    ).toEqual({ ok: true });
+
+    // Removing an unwanted slot (subset) passes
+    expect(
+      verifyMonthPlanPreview({
+        clientId,
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [slotA],
+        nowMs: baseTime + 60_000,
+      }),
+    ).toEqual({ ok: true });
+
+    // Tampered slot fails
+    expect(
+      verifyMonthPlanPreview({
+        clientId,
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [{ ...slotA, title: "Injected unpreviewed post" }],
+        nowMs: baseTime + 60_000,
+      }),
+    ).toEqual({ ok: false, reason: "slot_mismatch" });
+
+    // Duplicate slot in same payload fails
+    expect(
+      verifyMonthPlanPreview({
+        clientId,
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [slotA, slotA],
+        nowMs: baseTime + 60_000,
+      }),
+    ).toEqual({ ok: false, reason: "slot_mismatch" });
+
+    // Cross-workspace token reuse fails
+    expect(
+      verifyMonthPlanPreview({
+        clientId: "99999999-9999-4999-8999-999999999999",
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [slotA],
+        nowMs: baseTime + 60_000,
+      }),
+    ).toEqual({ ok: false, reason: "invalid_token" });
+
+    // Expired token fails
+    expect(
+      verifyMonthPlanPreview({
+        clientId,
+        monthKey: "2026-12",
+        previewId,
+        previewToken: token,
+        slots: [slotA],
+        nowMs: baseTime + 3 * 60 * 60 * 1000,
+      }),
+    ).toEqual({ ok: false, reason: "expired" });
   });
 });

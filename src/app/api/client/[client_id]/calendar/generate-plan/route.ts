@@ -76,7 +76,9 @@ export async function POST(
           ? 403
           : result.code === "VALIDATION_ERROR" ||
               result.code === "DATE_OUT_OF_RANGE" ||
-              result.code === "NO_AVAILABLE_DATES"
+              result.code === "NO_AVAILABLE_DATES" ||
+              result.code === "PREVIEW_MISMATCH" ||
+              result.code === "PREVIEW_EXPIRED"
             ? 400
             : 500;
     return NextResponse.json(result, { status });

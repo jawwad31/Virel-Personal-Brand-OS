@@ -133,7 +133,7 @@ export function GenerateMonthPlanDialog({
   }
 
   async function handleApprove() {
-    if (slots.length === 0) return;
+    if (!preview || slots.length === 0) return;
     setApproving(true);
     setError(null);
     try {
@@ -145,6 +145,8 @@ export function GenerateMonthPlanDialog({
           body: JSON.stringify({
             action: "approve",
             monthKey,
+            previewId: preview.previewId,
+            previewToken: preview.previewToken,
             slots,
           }),
         },

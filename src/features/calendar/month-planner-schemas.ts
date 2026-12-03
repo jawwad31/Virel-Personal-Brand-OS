@@ -50,6 +50,8 @@ export type PreviewMonthPlanInput = z.infer<typeof previewMonthPlanInputSchema>;
 export const approveMonthPlanInputSchema = z.object({
   action: z.literal("approve"),
   monthKey: monthKeySchema,
+  previewId: z.string().uuid(),
+  previewToken: z.string().min(20).max(8_000),
   slots: z.array(proposedMonthSlotSchema).min(1).max(31),
 });
 
@@ -61,6 +63,8 @@ export const monthPlanRouteRequestSchema = z.discriminatedUnion("action", [
 ]);
 
 export type MonthPlanPreviewResult = {
+  previewId: string;
+  previewToken: string;
   monthKey: string;
   targetDateCount: number;
   slots: ProposedMonthSlot[];
@@ -68,8 +72,10 @@ export type MonthPlanPreviewResult = {
 };
 
 export type MonthPlanApproveResult = {
+  previewId: string;
   monthKey: string;
   addedCount: number;
+  alreadyCommittedCount: number;
   skippedCount: number;
   errors: string[];
 };
