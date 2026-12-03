@@ -9,6 +9,7 @@ import {
   Target,
   Trash2,
   User,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { useActionState, useState, type ReactNode } from "react";
@@ -56,9 +57,145 @@ const SUB_TABS: SegmentedNavigationItem<SubTabId>[] = [
   { id: "profile_docs", label: "Profile Docs", icon: FileText },
 ];
 
-function toLines(values: string[] | undefined) {
-  if (!values || !Array.isArray(values)) return "";
-  return values.join("\n");
+function splitInitialList(
+  raw: string | string[] | null | undefined,
+  delimiter: "newline" | "comma" = "newline",
+): string[] {
+  if (Array.isArray(raw)) {
+    const cleaned = raw.map((v) => v.trim()).filter(Boolean);
+    return cleaned.length > 0 ? cleaned : [""];
+  }
+  if (!raw || !raw.trim()) return [""];
+  const parts =
+    delimiter === "comma"
+      ? raw.split(/[,\n]+/)
+      : raw.split("\n");
+  const cleaned = parts.map((v) => v.trim()).filter(Boolean);
+  return cleaned.length > 0 ? cleaned : [""];
+}
+
+function RepeatableTextList({
+  label,
+  helperText,
+  name,
+  items,
+  onChange,
+  addLabel,
+  placeholder,
+  required,
+  readOnly,
+  maxItems = 15,
+  maxLength = 300,
+  joinWith = "\n",
+}: {
+  label: string;
+  helperText?: string;
+  name: string;
+  items: string[];
+  onChange: (next: string[]) => void;
+  addLabel: string;
+  placeholder: string;
+  required?: boolean;
+  readOnly: boolean;
+  maxItems?: number;
+  maxLength?: number;
+  joinWith?: "\n" | ", ";
+}) {
+  const serialized = items
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .join(joinWith);
+
+  function updateAt(index: number, value: string) {
+    onChange(items.map((item, idx) => (idx === index ? value : item)));
+  }
+
+  function removeAt(index: number) {
+    if (items.length <= 1) {
+      onChange([""]);
+      return;
+    }
+    onChange(items.filter((_, idx) => idx !== index));
+  }
+
+  function addRow() {
+    if (items.length >= maxItems) return;
+    onChange([...items, ""]);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <input type="hidden" name={name} value={serialized} />
+      <div>
+        <span className="text-small font-medium text-near-black">
+          {label}
+          {required ? <span className="ml-1 text-danger-strong">*</span> : null}
+        </span>
+        {helperText ? (
+          <p className="mt-0.5 text-caption text-muted-foreground">
+            {helperText}
+          </p>
+        ) : null}
+      </div>
+
+      {readOnly ? (
+        serialized ? (
+          <ul className="flex flex-col gap-1.5">
+            {items
+              .map((item) => item.trim())
+              .filter(Boolean)
+              .map((item, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-control border border-border-grey bg-soft-white px-3.5 py-2 text-body text-near-black"
+                >
+                  {item}
+                </li>
+              ))}
+          </ul>
+        ) : (
+          <p className="min-h-10 rounded-control border border-border-grey bg-soft-white px-3.5 py-2 text-body text-muted-foreground">
+            Not set
+          </p>
+        )
+      ) : (
+        <div className="flex flex-col gap-2">
+          {items.map((item, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Input
+                value={item}
+                onChange={(e) => updateAt(idx, e.target.value)}
+                placeholder={placeholder}
+                maxLength={maxLength}
+                aria-label={`${label} item ${idx + 1}`}
+              />
+              <button
+                type="button"
+                onClick={() => removeAt(idx)}
+                aria-label={`Remove ${label} item ${idx + 1}`}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-border-grey bg-white text-muted-foreground transition-colors hover:border-danger/40 hover:bg-danger/5 hover:text-danger-strong"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+
+          {items.length < maxItems ? (
+            <div>
+              <button
+                type="button"
+                onClick={addRow}
+                className="inline-flex items-center gap-1.5 rounded-control border border-dashed border-brand-purple/50 bg-brand-purple/5 px-3.5 py-2 text-small font-medium text-brand-purple transition-colors hover:border-brand-purple hover:bg-brand-purple/10"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {addLabel}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function SectionIntro({
@@ -166,7 +303,26 @@ export function BusinessContextForm({
 
   const [activeTab, setActiveTab] = useState<SubTabId>("personal_brand");
 
-  // Controlled state for character counters, color pickers, and dynamic pain points
+  // Controlled state for repeatable multi-item lists, character counters, color pickers, and pain points
+  const [contentPillars, setContentPillars] = useState<string[]>(() =>
+    splitInitialList(context.contentPillars, "newline"),
+  );
+  const [personalReadersList, setPersonalReadersList] = useState<string[]>(() =>
+    splitInitialList(context.personalReaders, "newline"),
+  );
+  const [principlesList, setPrinciplesList] = useState<string[]>(() =>
+    splitInitialList(context.principles, "newline"),
+  );
+  const [icpJobTitles, setIcpJobTitles] = useState<string[]>(() =>
+    splitInitialList(context.structuredIcp.jobTitle, "comma"),
+  );
+  const [offerWhatsIncludedList, setOfferWhatsIncludedList] = useState<string[]>(
+    () => splitInitialList(context.structuredOffer.whatsIncluded, "newline"),
+  );
+  const [designAvoidVisualsList, setDesignAvoidVisualsList] = useState<string[]>(
+    () => splitInitialList(context.visualDesignSystem.avoidVisuals, "newline"),
+  );
+
   const [icpMindset, setIcpMindset] = useState(context.structuredIcp.mindset);
   const [offerProprietaryProcess, setOfferProprietaryProcess] = useState(
     context.structuredOffer.proprietaryProcess,
@@ -319,60 +475,39 @@ export function BusinessContextForm({
             />
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="contentPillars"
-              className="text-small font-medium text-near-black"
-            >
-              Content pillars (one per line)
-            </label>
-            <Textarea
-              id="contentPillars"
-              name="contentPillars"
-              defaultValue={toLines(context.contentPillars)}
+          <RepeatableTextList
+            label="Content pillars"
+            helperText="Add each content pillar as its own item. Virel plans your monthly clusters and posts around these."
+            name="contentPillars"
+            items={contentPillars}
+            onChange={setContentPillars}
+            addLabel="Add pillar"
+            placeholder="e.g. AI & Automation Systems"
+            readOnly={readOnly}
+          />
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <RepeatableTextList
+              label="Personal readership (peers & practitioners)"
+              helperText="Who reads your content beyond direct buyers?"
+              name="personalReaders"
+              items={personalReadersList}
+              onChange={setPersonalReadersList}
+              addLabel="Add reader group"
+              placeholder="e.g. Digital marketing agency owners"
               readOnly={readOnly}
-              rows={4}
-              maxLength={2_000}
-              placeholder={"AI & Automation Systems\nPaid Acquisition & Creative\nAgency Operating Systems"}
             />
-          </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="personalReaders"
-                className="text-small font-medium text-near-black"
-              >
-                Personal readership (peers &amp; practitioners)
-              </label>
-              <Textarea
-                id="personalReaders"
-                name="personalReaders"
-                defaultValue={context.personalReaders ?? ""}
-                readOnly={readOnly}
-                rows={3}
-                maxLength={2_000}
-                placeholder="Marketers, agency owners, media buyers, and operators building real systems."
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="principles"
-                className="text-small font-medium text-near-black"
-              >
-                Core operating principles
-              </label>
-              <Textarea
-                id="principles"
-                name="principles"
-                defaultValue={context.principles ?? ""}
-                readOnly={readOnly}
-                rows={3}
-                maxLength={2_000}
-                placeholder="Practitioner-first, evidence over hype, systems over generic tips."
-              />
-            </div>
+            <RepeatableTextList
+              label="Core operating principles"
+              helperText="Beliefs and standards that guide your point of view."
+              name="principles"
+              items={principlesList}
+              onChange={setPrinciplesList}
+              addLabel="Add principle"
+              placeholder="e.g. Practitioner-first, evidence over hype"
+              readOnly={readOnly}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -524,24 +659,20 @@ export function BusinessContextForm({
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="icpJobTitle"
-                  className="text-small font-medium text-near-black"
-                >
-                  Job Title <span className="text-danger-strong">*</span>
-                </label>
-                <Input
-                  id="icpJobTitle"
-                  name="icpJobTitle"
-                  defaultValue={context.structuredIcp.jobTitle}
-                  readOnly={readOnly}
-                  maxLength={300}
-                  placeholder="Founder, CEO, Agency Owner, Managing Director"
-                />
-              </div>
+            <RepeatableTextList
+              label="Job Title"
+              helperText="Add each target job title as its own row."
+              name="icpJobTitle"
+              items={icpJobTitles}
+              onChange={setIcpJobTitles}
+              addLabel="Add job title"
+              placeholder="e.g. Agency Owner"
+              required
+              readOnly={readOnly}
+              joinWith=", "
+            />
 
+            <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="icpDepartment"
@@ -851,23 +982,17 @@ export function BusinessContextForm({
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="offerWhatsIncluded"
-                className="text-small font-medium text-near-black"
-              >
-                What&apos;s included?
-              </label>
-              <Textarea
-                id="offerWhatsIncluded"
-                name="offerWhatsIncluded"
-                defaultValue={context.structuredOffer.whatsIncluded}
-                readOnly={readOnly}
-                rows={4}
-                maxLength={4_000}
-                placeholder="Detailed breakdown of services, channels, deliverables, and reporting..."
-              />
-            </div>
+            <RepeatableTextList
+              label="What's included?"
+              helperText="Add each included service, channel, or deliverable as its own row."
+              name="offerWhatsIncluded"
+              items={offerWhatsIncludedList}
+              onChange={setOfferWhatsIncludedList}
+              addLabel="Add deliverable"
+              placeholder="e.g. Google Ads Management: search campaigns, keyword strategy, bidding, and reporting"
+              readOnly={readOnly}
+              maxLength={600}
+            />
 
             <div className="flex flex-col gap-1.5">
               <label
@@ -1041,23 +1166,16 @@ export function BusinessContextForm({
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="designAvoidVisuals"
-                className="text-small font-medium text-near-black"
-              >
-                Visuals to avoid (Optional)
-              </label>
-              <Textarea
-                id="designAvoidVisuals"
-                name="designAvoidVisuals"
-                defaultValue={context.visualDesignSystem.avoidVisuals}
-                readOnly={readOnly}
-                rows={3}
-                maxLength={1_000}
-                placeholder="e.g. Generic glowing AI brains, corporate stock photos, crowded bulleted box cards."
-              />
-            </div>
+            <RepeatableTextList
+              label="Visuals to avoid (Optional)"
+              helperText="Add any visual clichés or layouts you want Step 7 Graphic Design Briefs to never suggest."
+              name="designAvoidVisuals"
+              items={designAvoidVisualsList}
+              onChange={setDesignAvoidVisualsList}
+              addLabel="Add visual to avoid"
+              placeholder="e.g. Generic glowing AI brains"
+              readOnly={readOnly}
+            />
           </div>
         </section>
 

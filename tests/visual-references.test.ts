@@ -53,6 +53,10 @@ describe("Visual Reference Library schemas & prompt injection", () => {
         phrasesToUse: [],
         phrasesToAvoid: [],
         visualDesignSystem: {
+          primaryColor: "#1A1A1E",
+          secondaryColor: "#4B5563",
+          accentColor: "#F5A623",
+          neutralBackground: "#FAF9F6",
           colorPalette: "Base #FAF9F6, ink #1A1A1E, accent #F5A623",
           backgroundTheme: "Warm matte editorial canvas",
           typography: "Inter bold headline + JetBrains Mono labels",
