@@ -191,7 +191,7 @@ export function OAuthConsentClient({
         </p>
       ) : (
         <label className="flex flex-col gap-1.5 text-small font-medium text-near-black">
-          Workspace to grant access to
+          Default workspace (you can also switch between all your workspaces in ChatGPT)
           <select
             value={selectedWorkspaceId}
             onChange={(e) => setSelectedWorkspaceId(e.target.value)}

@@ -6,7 +6,7 @@ import {
   mcpCorsHeaders,
   verifyBearerToken,
 } from "@/lib/mcp/oauth";
-import { invokeMcpTool, VIREL_MCP_TOOLS } from "@/lib/mcp/tools";
+import { ALL_VIREL_MCP_TOOLS, invokeMcpTool } from "@/lib/mcp/tools";
 import { enforceRateLimit } from "@/lib/rate-limit/server";
 
 export const maxDuration = 120;
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       name: MCP_SERVER_NAME,
       version: MCP_SERVER_VERSION,
       status: "ok",
-      toolsCount: VIREL_MCP_TOOLS.length,
+      toolsCount: ALL_VIREL_MCP_TOOLS.length,
     },
     { headers: mcpCorsHeaders() },
   );
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
         version: MCP_SERVER_VERSION,
       },
       instructions:
-        "You are connected to Virel MCP Server for the user's personal-brand LinkedIn OS. Always show the user any generated post copy or monthly calendar preview before calling review_post_decision(approved) or commit_month_plan.",
+        "You are connected to Virel MCP Server for the user's personal-brand LinkedIn OS. Call list_workspaces to see all workspaces/subaccounts the user has access to, and pass workspaceId on any tool call to target a specific workspace. Always show the user any generated post copy or monthly calendar preview before calling review_post_decision(approved) or commit_month_plan.",
     });
   }
 
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
 
   if (method === "tools/list") {
     return jsonRpcSuccess(id, {
-      tools: VIREL_MCP_TOOLS.map((tool) => ({
+      tools: ALL_VIREL_MCP_TOOLS.map((tool) => ({
         name: tool.name,
         description: tool.description,
         inputSchema: tool.inputSchema,

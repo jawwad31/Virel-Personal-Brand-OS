@@ -5,8 +5,13 @@ import { z } from "zod";
 
 import { writeAuditLog } from "@/lib/audit/log";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { ClientPermission } from "@/lib/access/roles";
+import {
+  CLIENT_PERMISSIONS,
+  type ClientPermission,
+  type ClientRole,
+} from "@/lib/access/roles";
 import type { VerifiedMcpContext } from "./oauth";
+import { VIREL_MCP_SLICE_B_TOOLS } from "./tools-slice-b";
 
 import {
   CONTENT_BANK_CATEGORIES,
@@ -1200,13 +1205,15 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
   // =========================================================================
   {
     name: "list_posts",
-    description: "List LinkedIn posts in Virel, optionally filtered by status (draft, needs_edit, approved, rejected, published).",
+    description:
+      "List LinkedIn posts in Virel, optionally filtered by status (review, needs_edit, approved, rejected, published).",
     inputSchema: {
       type: "object",
       properties: {
         status: {
           type: "string",
-          enum: ["draft", "needs_edit", "approved", "rejected", "published"],
+          enum: ["review", "draft", "needs_edit", "approved", "rejected", "published"],
+          description: "Filter by post status ('draft' is treated as 'review')",
         },
         limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
       },
@@ -1217,26 +1224,31 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       const admin = createAdminClient();
       let q = admin
         .from("posts")
-        .select("id, status, current_version_number, final_post, content_pillar, funnel_stage, created_at, updated_at")
+        .select(
+          "id, status, draft_version, approved_draft_version, final_post, content_pillar, funnel_stage, post_type, created_at, updated_at",
+        )
         .eq("client_id", ctx.clientId)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false })
         .limit(limit);
 
-      if (typeof args.status === "string") {
-        q = q.eq("status", args.status);
+      if (typeof args.status === "string" && args.status.trim()) {
+        const mappedStatus = args.status === "draft" ? "review" : args.status;
+        q = q.eq("status", mappedStatus);
       }
 
       const { data, error } = await q;
-      if (error) throw new Error("Could not list posts.");
+      if (error) throw new Error(`Could not list posts (${error.message}).`);
 
       return {
         posts: (data ?? []).map((p) => ({
           id: p.id,
           status: p.status,
-          version: p.current_version_number,
-          pillar: p.content_pillar,
-          funnelStage: p.funnel_stage,
+          version: p.draft_version ?? 1,
+          approvedVersion: p.approved_draft_version ?? null,
+          pillar: p.content_pillar ?? null,
+          funnelStage: p.funnel_stage ?? null,
+          postType: p.post_type ?? null,
           preview: (p.final_post ?? "").slice(0, 220),
           updatedAt: p.updated_at,
           reviewUrl: `${ctx.origin}/client/${ctx.clientId}/posts/${p.id}/review`,
@@ -1261,7 +1273,9 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       const admin = createAdminClient();
       const { data, error } = await admin
         .from("posts")
-        .select("id, status, current_version_number, final_post, cta_intent, buyer_belief_shift, content_pillar, funnel_stage, proof_notes, risk_notes, qa_result, format_recommendation, created_at, updated_at")
+        .select(
+          "id, status, draft_version, approved_draft_version, final_post, cta_intent, buyer_belief_shift, content_pillar, funnel_stage, post_type, intended_reader, primary_takeaway, proof_notes, risk_notes, edit_note, linkedin_url, published_at, qa_result, format_recommendation, created_at, updated_at",
+        )
         .eq("id", postId)
         .eq("client_id", ctx.clientId)
         .is("deleted_at", null)
@@ -1516,13 +1530,16 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
         .insert({
           client_id: ctx.clientId,
           content_idea_id: ideaRow.id,
-          status: "draft",
-          current_version_number: 1,
+          status: "review",
+          draft_version: 1,
           final_post: finalPost,
           cta_intent: finalCta,
           buyer_belief_shift: generationPlan.strategy.coreArgument,
           content_pillar: contentPillar ?? generationPlan.strategy.contentPillar ?? null,
           funnel_stage: generationPlan.editorial?.funnelStage ?? "Depth",
+          post_type: generationPlan.editorial?.postType ?? "framework",
+          intended_reader: generationPlan.editorial?.intendedReader ?? null,
+          primary_takeaway: generationPlan.editorial?.primaryTakeaway ?? null,
           proof_notes: qa?.proofNotes ?? draftResult.draft.proofUsed,
           risk_notes: qa?.riskNotes ?? draftResult.draft.riskNotes,
           qa_result: qaResultPayload,
@@ -1532,16 +1549,6 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
         .maybeSingle<{ id: string }>();
 
       if (postErr || !postRow) throw new Error("Could not save drafted post.");
-
-      await admin.from("post_versions").insert({
-        client_id: ctx.clientId,
-        post_id: postRow.id,
-        version_number: 1,
-        final_post: finalPost,
-        cta_intent: finalCta,
-        qa_result: qaResultPayload,
-        created_by: ctx.userId,
-      });
 
       // Optionally schedule on the calendar if scheduleDate was requested
       let scheduledSlotId: string | null = null;
@@ -1566,7 +1573,7 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       return {
         postId: postRow.id,
         sourceId,
-        status: "draft",
+        status: "review",
         finalPost,
         cta: finalCta,
         hookOptions: draftResult.draft.hookOptions ?? [],
@@ -1581,7 +1588,7 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "edit_post_copy",
     description:
-      "Directly edit a post's copy or CTA. Automatically creates a new version and resets prior approval (per Virel's approval safety invariant).",
+      "Directly edit a post's copy or CTA. Automatically increments draft_version and resets prior approval (per Virel's approval safety invariant).",
     inputSchema: {
       type: "object",
       properties: {
@@ -1604,44 +1611,36 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       const admin = createAdminClient();
       const { data: existing } = await admin
         .from("posts")
-        .select("id, current_version_number, cta_intent")
+        .select("id, draft_version, cta_intent")
         .eq("id", postId)
         .eq("client_id", ctx.clientId)
         .is("deleted_at", null)
-        .maybeSingle<{ id: string; current_version_number: number; cta_intent: string | null }>();
+        .maybeSingle<{ id: string; draft_version: number; cta_intent: string | null }>();
 
       if (!existing) throw new Error("Post not found.");
-      const nextVersion = (existing.current_version_number ?? 1) + 1;
+      const nextVersion = (existing.draft_version ?? 1) + 1;
 
       const { error } = await admin
         .from("posts")
         .update({
           final_post: finalPost,
           cta_intent: ctaIntent ?? existing.cta_intent,
-          current_version_number: nextVersion,
-          status: "draft",
+          draft_version: nextVersion,
+          status: "review",
           approved_at: null,
           approved_by: null,
-          approved_version_number: null,
+          approved_draft_version: null,
+          last_edited_by: ctx.userId,
         })
         .eq("id", postId)
         .eq("client_id", ctx.clientId);
 
       if (error) throw new Error("Could not update post copy.");
 
-      await admin.from("post_versions").insert({
-        client_id: ctx.clientId,
-        post_id: postId,
-        version_number: nextVersion,
-        final_post: finalPost,
-        cta_intent: ctaIntent ?? existing.cta_intent,
-        created_by: ctx.userId,
-      });
-
       return {
         postId,
         version: nextVersion,
-        status: "draft",
+        status: "review",
         reviewUrl: `${ctx.origin}/client/${ctx.clientId}/posts/${postId}/review`,
       };
     },
@@ -1677,11 +1676,11 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       const admin = createAdminClient();
       const { data: post } = await admin
         .from("posts")
-        .select("id, current_version_number")
+        .select("id, draft_version")
         .eq("id", postId)
         .eq("client_id", ctx.clientId)
         .is("deleted_at", null)
-        .maybeSingle<{ id: string; current_version_number: number }>();
+        .maybeSingle<{ id: string; draft_version: number }>();
 
       if (!post) throw new Error("Post not found.");
 
@@ -1691,11 +1690,11 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
               status: "approved",
               approved_at: new Date().toISOString(),
               approved_by: ctx.userId,
-              approved_version_number: post.current_version_number,
+              approved_draft_version: post.draft_version ?? 1,
             }
           : {
               status: decision,
-              review_note: note,
+              edit_note: note,
             };
 
       const { error } = await admin
@@ -1708,7 +1707,7 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       return {
         postId,
         status: decision,
-        version: post.current_version_number,
+        version: post.draft_version ?? 1,
         reviewUrl: `${ctx.origin}/client/${ctx.clientId}/posts/${postId}/review`,
       };
     },
@@ -1731,7 +1730,7 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
         throw new Error("You do not have permission to mark posts as published.");
       }
       const postId = z.string().uuid().parse(args.postId);
-      const publishedUrl =
+      const linkedinUrl =
         typeof args.publishedUrl === "string" && args.publishedUrl.trim()
           ? args.publishedUrl.trim().slice(0, 2_000)
           : null;
@@ -1742,26 +1741,92 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
         .update({
           status: "published",
           published_at: new Date().toISOString(),
-          ...(publishedUrl ? { published_url: publishedUrl } : {}),
+          ...(linkedinUrl ? { linkedin_url: linkedinUrl } : {}),
         })
         .eq("id", postId)
         .eq("client_id", ctx.clientId)
         .is("deleted_at", null)
-        .select("id, status, published_at")
+        .select("id, status, published_at, linkedin_url")
         .maybeSingle();
 
       if (error || !data) throw new Error("Could not mark post as published.");
       return data;
     },
   },
+  ...VIREL_MCP_SLICE_B_TOOLS,
 ];
+
+function withWorkspaceParam(tool: McpToolDefinition): McpToolDefinition {
+  if (tool.name === "list_workspaces") return tool;
+  const props =
+    (tool.inputSchema.properties as Record<string, unknown> | undefined) ?? {};
+  if ("workspaceId" in props) return tool;
+  return {
+    ...tool,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: {
+        workspaceId: {
+          type: "string",
+          description:
+            "Optional Virel workspace UUID to target a different subaccount (call list_workspaces to see all available IDs).",
+        },
+        ...props,
+      },
+    },
+  };
+}
+
+export const ALL_VIREL_MCP_TOOLS: McpToolDefinition[] =
+  VIREL_MCP_TOOLS.map(withWorkspaceParam);
+
+async function resolveTargetWorkspaceContext(
+  ctx: VerifiedMcpContext,
+  requestedWorkspaceId: unknown,
+): Promise<VerifiedMcpContext> {
+  if (
+    typeof requestedWorkspaceId !== "string" ||
+    !requestedWorkspaceId.trim() ||
+    requestedWorkspaceId.trim() === ctx.clientId
+  ) {
+    return ctx;
+  }
+
+  const targetId = z.string().uuid().parse(requestedWorkspaceId.trim());
+  const admin = createAdminClient();
+  const { data: access } = await admin
+    .from("client_access")
+    .select("role, permissions")
+    .eq("client_id", targetId)
+    .eq("user_id", ctx.userId)
+    .eq("invitation_status", "accepted")
+    .maybeSingle<{ role: ClientRole; permissions: unknown }>();
+
+  if (!access) {
+    throw new Error("You do not have access to the requested workspaceId.");
+  }
+
+  const allowedSet = new Set<string>(CLIENT_PERMISSIONS);
+  const permissions = Array.isArray(access.permissions)
+    ? access.permissions.filter(
+        (p): p is ClientPermission => typeof p === "string" && allowedSet.has(p),
+      )
+    : [];
+
+  return {
+    ...ctx,
+    clientId: targetId,
+    role: access.role,
+    permissions,
+  };
+}
 
 export async function invokeMcpTool(
   ctx: VerifiedMcpContext,
   toolName: string,
   rawArgs: unknown,
 ): Promise<{ isError: boolean; content: Array<{ type: "text"; text: string }> }> {
-  const tool = VIREL_MCP_TOOLS.find((t) => t.name === toolName);
+  const tool = ALL_VIREL_MCP_TOOLS.find((t) => t.name === toolName);
   if (!tool) {
     return {
       isError: true,
@@ -1775,13 +1840,14 @@ export async function invokeMcpTool(
       : {};
 
   try {
-    const result = await tool.execute(ctx, args);
+    const activeCtx = await resolveTargetWorkspaceContext(ctx, args.workspaceId);
+    const result = await tool.execute(activeCtx, args);
     await writeAuditLog({
-      clientId: ctx.clientId,
-      userId: ctx.userId,
+      clientId: activeCtx.clientId,
+      userId: activeCtx.userId,
       action: "mcp_tool_executed",
       entityType: "client",
-      entityId: ctx.clientId,
+      entityId: activeCtx.clientId,
       metadata: { tool: toolName, ok: true },
     });
     return {
