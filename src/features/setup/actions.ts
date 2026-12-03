@@ -89,7 +89,12 @@ export async function saveBusinessContextAction(
   });
 
   if (!parsed.success) {
-    return { error: SAVE_ERROR_COPY, success: null };
+    const firstIssue = parsed.error.issues[0];
+    const field = firstIssue?.path?.join(".");
+    const detail = firstIssue?.message
+      ? `${field ? `${field}: ` : ""}${firstIssue.message}`
+      : SAVE_ERROR_COPY;
+    return { error: `Could not save: ${detail}`, success: null };
   }
 
   const canManage = await canManageClientSetup(user.id, clientIdResult.data);

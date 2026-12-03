@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  Archive,
+  Check,
   CheckCircle2,
+  Copy,
   Image as ImageIcon,
   PauseCircle,
   PlayCircle,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 
@@ -51,6 +53,7 @@ export function VisualReferenceLibrary({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -61,11 +64,32 @@ export function VisualReferenceLibrary({
     });
     if (!res.ok) return;
     const json = (await res.json()) as {
-      ok?: boolean;
+      success?: boolean;
       data?: { references?: VisualReferenceRecord[] };
     };
-    if (json.ok && Array.isArray(json.data?.references)) {
+    if (json.success && Array.isArray(json.data?.references)) {
       setReferences(json.data.references);
+    }
+  }
+
+  async function handleCopyJson(ref: VisualReferenceRecord) {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          {
+            title: ref.title,
+            layoutArchetype: ref.layoutArchetype,
+            ownerNote: ref.ownerNote,
+            styleProfile: ref.styleProfile,
+          },
+          null,
+          2,
+        ),
+      );
+      setCopiedId(ref.id);
+      setTimeout(() => setCopiedId((prev) => (prev === ref.id ? null : prev)), 2000);
+    } catch {
+      setError("Could not copy JSON to clipboard.");
     }
   }
 
@@ -99,12 +123,12 @@ export function VisualReferenceLibrary({
         body: formData,
       });
       const json = (await res.json().catch(() => null)) as {
-        ok?: boolean;
+        success?: boolean;
         error?: { message?: string };
         data?: { analyzedByVision?: boolean };
       } | null;
 
-      if (!res.ok || !json?.ok) {
+      if (!res.ok || !json?.success) {
         setError(json?.error?.message ?? "Could not upload visual reference.");
         return;
       }
@@ -134,7 +158,7 @@ export function VisualReferenceLibrary({
   ) {
     if (
       action === "archive" &&
-      !confirm("Archive this visual reference? It will stop guiding future graphic prompts.")
+      !confirm("Delete this visual reference? It will be removed from your library and stop guiding future graphic prompts.")
     ) {
       return;
     }
@@ -153,17 +177,18 @@ export function VisualReferenceLibrary({
         }),
       });
       const json = (await res.json().catch(() => null)) as {
-        ok?: boolean;
+        success?: boolean;
         error?: { message?: string };
       } | null;
 
-      if (!res.ok || !json?.ok) {
+      if (!res.ok || !json?.success) {
         setError(json?.error?.message ?? "Could not update visual reference.");
         return;
       }
 
       if (action === "archive") {
         setReferences((prev) => prev.filter((item) => item.id !== referenceId));
+        setNotice("Visual reference deleted.");
       } else {
         setReferences((prev) =>
           prev.map((item) =>
@@ -340,11 +365,26 @@ export function VisualReferenceLibrary({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        onClick={() => handleCopyJson(ref)}
+                        title="Copy extracted style JSON"
+                      >
+                        {copiedId === ref.id ? (
+                          <Check className="h-4 w-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-4 w-4" />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
                         disabled={busyId === ref.id}
                         onClick={() => handleStateUpdate(ref.id, "archive")}
-                        title="Archive reference"
+                        title="Delete reference"
+                        aria-label={`Delete ${ref.title}`}
+                        className="text-muted-foreground hover:text-destructive"
                       >
-                        <Archive className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   ) : null}

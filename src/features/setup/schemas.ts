@@ -94,12 +94,12 @@ export const structuredIcpSchema = z.object({
 export type StructuredIcp = z.infer<typeof structuredIcpSchema>;
 
 export const structuredOfferSchema = z.object({
-  whatClientGets: multiLine(3_000).default(""),
-  howDelivered: multiLine(3_000).default(""),
-  whatsIncluded: multiLine(4_000).default(""),
-  guarantees: multiLine(2_000).default(""),
-  pricingStructure: multiLine(2_000).default(""),
-  proprietaryProcess: multiLine(4_000).default(""),
+  whatClientGets: multiLine(5_000).default(""),
+  howDelivered: multiLine(5_000).default(""),
+  whatsIncluded: multiLine(8_000).default(""),
+  guarantees: multiLine(4_000).default(""),
+  pricingStructure: multiLine(5_000).default(""),
+  proprietaryProcess: multiLine(8_000).default(""),
 });
 
 export type StructuredOffer = z.infer<typeof structuredOfferSchema>;
@@ -139,27 +139,27 @@ export const businessContextFormSchema = z.object({
   // Company
   name: singleLine(200).min(1, "Business name is required."),
   industry: singleLine(200).default(""),
-  businessDescription: multiLine(5_000).default(""),
-  businessPositioning: multiLine(3_000).default(""),
-  businessMessaging: multiLine(3_000).default(""),
+  businessDescription: multiLine(8_000).default(""),
+  businessPositioning: multiLine(4_000).default(""),
+  businessMessaging: multiLine(4_000).default(""),
 
   // Your Ideal Client (structured ICP)
-  icpJobTitle: singleLine(300).default(""),
+  icpJobTitle: singleLine(600).default(""),
   icpDepartment: singleLine(200).default(""),
   icpIndustry: singleLine(300).default(""),
   icpGeographicMarket: singleLine(200).default(""),
   icpSeniorityLevel: singleLine(100).default(""),
   icpCompanySize: singleLine(100).default(""),
-  icpMindset: multiLine(4_000).default(""),
+  icpMindset: multiLine(6_000).default(""),
   icpPainPointsJson: z.string().default("[]"),
 
   // Your Offer (structured Offer)
-  offerWhatClientGets: multiLine(3_000).default(""),
-  offerHowDelivered: multiLine(3_000).default(""),
-  offerWhatsIncluded: multiLine(4_000).default(""),
-  offerGuarantees: multiLine(2_000).default(""),
-  offerPricingStructure: multiLine(2_000).default(""),
-  offerProprietaryProcess: multiLine(4_000).default(""),
+  offerWhatClientGets: multiLine(5_000).default(""),
+  offerHowDelivered: multiLine(5_000).default(""),
+  offerWhatsIncluded: multiLine(8_000).default(""),
+  offerGuarantees: multiLine(4_000).default(""),
+  offerPricingStructure: multiLine(5_000).default(""),
+  offerProprietaryProcess: multiLine(8_000).default(""),
 
   // Visual & Design System
   designPrimaryColor: singleLine(40).default(""),

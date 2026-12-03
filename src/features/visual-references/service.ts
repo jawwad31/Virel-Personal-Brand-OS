@@ -346,11 +346,16 @@ export async function updateVisualReferenceState(
     .eq("id", referenceId)
     .eq("client_id", clientId)
     .is("deleted_at", null)
-    .select("id")
-    .maybeSingle<{ id: string }>();
+    .select("id, storage_path")
+    .maybeSingle<{ id: string; storage_path: string | null }>();
 
   if (error || !updated) {
     return { ok: false, code: "NOT_FOUND", message: "Visual reference not found." };
+  }
+
+  if (action === "archive" && updated.storage_path) {
+    const admin = createAdminClient();
+    await admin.storage.from(STORAGE_BUCKET).remove([updated.storage_path]);
   }
 
   await writeAuditLog({

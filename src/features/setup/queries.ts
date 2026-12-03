@@ -197,10 +197,43 @@ function parseStructuredOffer(
     base.whatClientGets = legacy.mainOffer;
   }
   if (!base.howDelivered && legacy.deliveryApproach) {
-    base.howDelivered = legacy.deliveryApproach;
+    const deliveryMatch = legacy.deliveryApproach.match(
+      /Delivery:\n([\s\S]*?)(?:\n\nProprietary Process \/ Framework:\n|$)/,
+    );
+    const processMatch = legacy.deliveryApproach.match(
+      /Proprietary Process \/ Framework:\n([\s\S]*)$/,
+    );
+    if (deliveryMatch || processMatch) {
+      if (deliveryMatch?.[1]) base.howDelivered = deliveryMatch[1].trim();
+      if (!base.proprietaryProcess && processMatch?.[1]) {
+        base.proprietaryProcess = processMatch[1].trim();
+      }
+    } else {
+      base.howDelivered = legacy.deliveryApproach;
+    }
   }
-  if (!base.whatsIncluded && legacy.commercialDetails) {
-    base.whatsIncluded = legacy.commercialDetails;
+  if (
+    !base.whatsIncluded &&
+    !base.guarantees &&
+    !base.pricingStructure &&
+    legacy.commercialDetails
+  ) {
+    const incMatch = legacy.commercialDetails.match(
+      /What's Included:\n([\s\S]*?)(?:\n\n(?:Guarantees \/ Risk Reversal|Pricing Structure):\n|$)/,
+    );
+    const guarMatch = legacy.commercialDetails.match(
+      /Guarantees \/ Risk Reversal:\n([\s\S]*?)(?:\n\nPricing Structure:\n|$)/,
+    );
+    const priceMatch = legacy.commercialDetails.match(
+      /Pricing Structure:\n([\s\S]*)$/,
+    );
+    if (incMatch || guarMatch || priceMatch) {
+      if (incMatch?.[1]) base.whatsIncluded = incMatch[1].trim();
+      if (guarMatch?.[1]) base.guarantees = guarMatch[1].trim();
+      if (priceMatch?.[1]) base.pricingStructure = priceMatch[1].trim();
+    } else {
+      base.whatsIncluded = legacy.commercialDetails;
+    }
   }
   return base;
 }

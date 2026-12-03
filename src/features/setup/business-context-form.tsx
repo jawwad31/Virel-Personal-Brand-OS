@@ -1024,8 +1024,8 @@ export function BusinessContextForm({
                 name="offerPricingStructure"
                 defaultValue={context.structuredOffer.pricingStructure}
                 readOnly={readOnly}
-                rows={3}
-                maxLength={2_000}
+                rows={4}
+                maxLength={5_000}
                 placeholder="Currency, monthly retainers, per-account pricing, setup fees..."
               />
             </div>
