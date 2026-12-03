@@ -18,10 +18,15 @@
   "keep_vars": true,
   "vars": {
     "CALENDAR_DRAFTING_ENABLED": "true",
+    "LLM_CONTENT_PROVIDER": "openrouter",
     "LLM_CONTENT_MODEL": "anthropic/claude-sonnet-5.5",
+    "LLM_PLANNING_PROVIDER": "openrouter",
     "LLM_PLANNING_MODEL": "openai/gpt-6.2-sol",
+    "LLM_REVIEW_PROVIDER": "openrouter",
     "LLM_REVIEW_MODEL": "anthropic/claude-haiku-5.5",
+    "LLM_RSS_CLASSIFIER_PROVIDER": "openrouter",
     "LLM_RSS_CLASSIFIER_MODEL": "anthropic/claude-haiku-5.5",
+    "LLM_WEB_RESEARCH_PROVIDER": "openrouter",
     "LLM_WEB_RESEARCH_MODEL": "anthropic/claude-haiku-5.5",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlwaGl2d3VmYm5tZ2J1cWhpY2puIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxMjMxNzksImV4cCI6MjA5ODY5OTE3OX0.4VsQd38x4npLp5mlcaZJlO3Q1B11OY4nJ9VvMGAESJo",
     "NEXT_PUBLIC_SUPABASE_URL": "https://iphivwufbnmgbuqhicjn.supabase.co"
