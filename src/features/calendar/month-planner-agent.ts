@@ -35,7 +35,10 @@ export type MonthPlannerBrandContext = {
   businessMentions: string | null;
   industry: string | null;
   businessDescription: string | null;
+  businessPositioning?: string | null;
+  businessMessaging?: string | null;
   primaryIcp: string | null;
+  painPoints?: string | null;
   mainOffer: string | null;
   bannedTopics: unknown;
 };
@@ -172,7 +175,10 @@ export async function buildMonthPlannerPrompt(input: {
       business_context: {
         industry: input.brandContext.industry,
         business_description: input.brandContext.businessDescription,
+        business_positioning: input.brandContext.businessPositioning ?? null,
+        business_messaging: input.brandContext.businessMessaging ?? null,
         primary_icp: input.brandContext.primaryIcp,
+        pain_points: input.brandContext.painPoints ?? null,
         main_offer: input.brandContext.mainOffer,
         banned_topics: input.brandContext.bannedTopics ?? [],
       },

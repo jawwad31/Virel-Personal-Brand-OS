@@ -105,6 +105,7 @@ type ClientContextRow = {
   commercial_details?: string | null;
   delivery_approach?: string | null;
   business_positioning?: string | null;
+  business_messaging?: string | null;
   questions_and_doubts?: string | null;
   founder_name?: string | null;
   role_and_work?: string | null;
@@ -282,6 +283,7 @@ function toBusinessContext(row: ClientContextRow): ContentAgentBusinessContext {
     commercialDetails: row.commercial_details ?? null,
     deliveryApproach: row.delivery_approach ?? null,
     businessPositioning: row.business_positioning ?? null,
+    businessMessaging: row.business_messaging ?? null,
     questionsAndDoubts: row.questions_and_doubts ?? null,
     approvedProof: row.approved_proof,
     bannedTopics: row.banned_topics,
@@ -336,6 +338,7 @@ function toPlanningBusinessContext(
     commercialDetails: context.commercialDetails,
     deliveryApproach: context.deliveryApproach,
     businessPositioning: context.businessPositioning,
+    businessMessaging: context.businessMessaging,
     questionsAndDoubts: context.questionsAndDoubts,
     approvedProof: context.approvedProof,
     bannedTopics: context.bannedTopics,
@@ -424,10 +427,19 @@ export async function getBusinessContext(
     "industry, business_description, primary_icp, main_offer, approved_proof, banned_topics, founder_voice_sample, founder_voice_examples, phrases_to_use, phrases_to_avoid, audience_understanding, pain_points, commercial_details, delivery_approach, business_positioning, questions_and_doubts, founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, voice_guide, boundaries, business_mentions, profile_revision";
   let res = await admin
     .from("clients")
-    .select(`${baseSelect}, visual_design_system`)
+    .select(`${baseSelect}, visual_design_system, business_messaging`)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientContextRow>();
+
+  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
+    res = await admin
+      .from("clients")
+      .select(`${baseSelect}, visual_design_system`)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientContextRow>();
+  }
 
   if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
     res = await admin

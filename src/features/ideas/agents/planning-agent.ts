@@ -39,6 +39,7 @@ export type PlanningBusinessContext = {
   commercialDetails?: string | null;
   deliveryApproach?: string | null;
   businessPositioning?: string | null;
+  businessMessaging?: string | null;
   questionsAndDoubts?: string | null;
   approvedProof: unknown;
   bannedTopics: unknown;
@@ -157,6 +158,7 @@ function businessContextPayload(context: PlanningBusinessContext) {
     commercial_details: context.commercialDetails ?? null,
     delivery_approach: context.deliveryApproach ?? null,
     business_positioning: context.businessPositioning ?? null,
+    business_messaging: context.businessMessaging ?? null,
     questions_and_doubts: context.questionsAndDoubts ?? null,
     approved_evidence: context.approvedProof,
     banned_topics: context.bannedTopics,

@@ -130,7 +130,10 @@ type ClientBrandRow = {
   business_mentions: string | null;
   industry: string | null;
   business_description: string | null;
+  business_positioning?: string | null;
+  business_messaging?: string | null;
   primary_icp: string | null;
+  pain_points?: string | null;
   main_offer: string | null;
   banned_topics: unknown;
 };
@@ -139,15 +142,25 @@ async function loadBrandContext(
   clientId: string,
 ): Promise<MonthPlannerBrandContext | null> {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const baseSelect =
+    "founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, business_mentions, industry, business_description, business_positioning, primary_icp, pain_points, main_offer, banned_topics";
+  let res = await admin
     .from("clients")
-    .select(
-      "founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, business_mentions, industry, business_description, primary_icp, main_offer, banned_topics",
-    )
+    .select(`${baseSelect}, business_messaging`)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientBrandRow>();
 
+  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
+    res = await admin
+      .from("clients")
+      .select(baseSelect)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientBrandRow>();
+  }
+
+  const { data, error } = res;
   if (error || !data) return null;
 
   return {
@@ -160,7 +173,10 @@ async function loadBrandContext(
     businessMentions: data.business_mentions,
     industry: data.industry,
     businessDescription: data.business_description,
+    businessPositioning: data.business_positioning ?? null,
+    businessMessaging: data.business_messaging ?? null,
     primaryIcp: data.primary_icp,
+    painPoints: data.pain_points ?? null,
     mainOffer: data.main_offer,
     bannedTopics: data.banned_topics,
   };

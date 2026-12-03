@@ -36,6 +36,7 @@ export type ContentAgentBusinessContext = {
   commercialDetails?: string | null;
   deliveryApproach?: string | null;
   businessPositioning?: string | null;
+  businessMessaging?: string | null;
   questionsAndDoubts?: string | null;
   approvedProof: unknown;
   bannedTopics: unknown;
@@ -280,6 +281,7 @@ export async function buildContentPrompt(input: {
         commercial_details: input.businessContext.commercialDetails ?? null,
         delivery_approach: input.businessContext.deliveryApproach ?? null,
         business_positioning: input.businessContext.businessPositioning ?? null,
+        business_messaging: input.businessContext.businessMessaging ?? null,
         questions_and_doubts: input.businessContext.questionsAndDoubts ?? null,
         approved_evidence: input.businessContext.approvedProof,
         banned_topics: input.businessContext.bannedTopics,

@@ -57,6 +57,7 @@ type ClientContextRow = {
   commercial_details?: string | null;
   delivery_approach?: string | null;
   business_positioning?: string | null;
+  business_messaging?: string | null;
   questions_and_doubts?: string | null;
   approved_proof: unknown;
   banned_topics: unknown;
@@ -189,15 +190,25 @@ async function getBusinessContext(
   admin: AdminClient,
   clientId: string,
 ): Promise<PlanningBusinessContext | null> {
-  const { data, error } = await admin
+  const baseSelect =
+    "industry, business_description, primary_icp, main_offer, approved_proof, banned_topics, audience_understanding, pain_points, commercial_details, delivery_approach, business_positioning, questions_and_doubts, founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, profile_revision";
+  let res = await admin
     .from("clients")
-    .select(
-      "industry, business_description, primary_icp, main_offer, approved_proof, banned_topics, audience_understanding, pain_points, commercial_details, delivery_approach, business_positioning, questions_and_doubts, founder_name, role_and_work, personal_positioning, personal_readers, content_pillars, principles, profile_revision",
-    )
+    .select(`${baseSelect}, business_messaging`)
     .eq("id", clientId)
     .is("deleted_at", null)
     .maybeSingle<ClientContextRow>();
 
+  if (res.error && (res.error.code === "42703" || /column/i.test(res.error.message))) {
+    res = await admin
+      .from("clients")
+      .select(baseSelect)
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<ClientContextRow>();
+  }
+
+  const { data, error } = res;
   if (error || !data) return null;
 
   return {
@@ -210,6 +221,7 @@ async function getBusinessContext(
     commercialDetails: data.commercial_details ?? null,
     deliveryApproach: data.delivery_approach ?? null,
     businessPositioning: data.business_positioning ?? null,
+    businessMessaging: data.business_messaging ?? null,
     questionsAndDoubts: data.questions_and_doubts ?? null,
     approvedProof: data.approved_proof,
     bannedTopics: data.banned_topics,
