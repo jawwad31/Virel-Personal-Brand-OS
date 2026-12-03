@@ -31,6 +31,7 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
     && (slot.draftAttempts ?? 0) < MAX_SLOT_DRAFT_ATTEMPTS);
   const briefFor = (slot: CalendarSlotRecord): DraftBrief => briefs[slot.id] ?? slot.draftBrief ?? {
     topic: slot.sourceTitle ?? "", postType: "framework", funnelStage: "Depth",
+    autoPostType: true, autoFunnelStage: true,
     contentPillar: "", intendedReader: "", primaryTakeaway: "",
   };
   function change(slot: CalendarSlotRecord, patch: Partial<DraftBrief>) {
@@ -126,24 +127,34 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
                 <label htmlFor={`${prefix}-topic`} className="text-small sm:col-span-2">Topic / instructions
                   <Input id={`${prefix}-topic`} value={brief.topic} maxLength={500} disabled={busy || locked} onChange={event => change(slot, { topic: event.target.value })} />
                 </label>
-                <label htmlFor={`${prefix}-pillar`} className="text-small">Pillar
-                  <Input id={`${prefix}-pillar`} value={brief.contentPillar} maxLength={500} disabled={busy || locked} onChange={event => change(slot, { contentPillar: event.target.value })} />
+                <label htmlFor={`${prefix}-pillar`} className="text-small">Pillar (optional)
+                  <Input id={`${prefix}-pillar`} value={brief.contentPillar} maxLength={500} disabled={busy || locked} placeholder="Auto — AI Planner decides when blank" onChange={event => change(slot, { contentPillar: event.target.value })} />
                 </label>
                 <label htmlFor={`${prefix}-reader`} className="text-small">Intended reader (optional)
-                  <Input id={`${prefix}-reader`} value={brief.intendedReader} maxLength={500} disabled={busy || locked} onChange={event => change(slot, { intendedReader: event.target.value })} />
+                  <Input id={`${prefix}-reader`} value={brief.intendedReader} maxLength={500} disabled={busy || locked} placeholder="Auto — AI Planner decides when blank" onChange={event => change(slot, { intendedReader: event.target.value })} />
                 </label>
                 <label htmlFor={`${prefix}-type`} className="text-small">Post type
-                  <select id={`${prefix}-type`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.postType} disabled={busy || locked} onChange={event => change(slot, { postType: event.target.value as DraftBrief["postType"] })}>
+                  <select id={`${prefix}-type`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.autoPostType ? "__auto__" : brief.postType} disabled={busy || locked} onChange={event => {
+                    const val = event.target.value;
+                    if (val === "__auto__") change(slot, { autoPostType: true, postType: "framework" });
+                    else change(slot, { autoPostType: false, postType: val as DraftBrief["postType"] });
+                  }}>
+                    <option value="__auto__">Auto (AI Planner decides)</option>
                     {POST_TYPES.map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
                   </select>
                 </label>
                 <label htmlFor={`${prefix}-stage`} className="text-small">Funnel stage
-                  <select id={`${prefix}-stage`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.funnelStage} disabled={busy || locked} onChange={event => change(slot, { funnelStage: event.target.value as DraftBrief["funnelStage"] })}>
+                  <select id={`${prefix}-stage`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.autoFunnelStage ? "__auto__" : brief.funnelStage} disabled={busy || locked} onChange={event => {
+                    const val = event.target.value;
+                    if (val === "__auto__") change(slot, { autoFunnelStage: true, funnelStage: "Depth" });
+                    else change(slot, { autoFunnelStage: false, funnelStage: val as DraftBrief["funnelStage"] });
+                  }}>
+                    <option value="__auto__">Auto (AI Planner decides)</option>
                     {FUNNEL_STAGES.map(stage => <option key={stage} value={stage}>{stage}</option>)}
                   </select>
                 </label>
                 <label htmlFor={`${prefix}-takeaway`} className="text-small sm:col-span-2">Primary takeaway (optional)
-                  <Input id={`${prefix}-takeaway`} value={brief.primaryTakeaway} maxLength={700} disabled={busy || locked} onChange={event => change(slot, { primaryTakeaway: event.target.value })} />
+                  <Input id={`${prefix}-takeaway`} value={brief.primaryTakeaway} maxLength={700} disabled={busy || locked} placeholder="Auto — AI Planner decides when blank" onChange={event => change(slot, { primaryTakeaway: event.target.value })} />
                 </label>
                 {locked ? <p className="text-caption text-muted-foreground sm:col-span-2">Retries keep this brief and backing idea. Replan the unfinished slot to change its topic.</p> : null}
               </div> : null}

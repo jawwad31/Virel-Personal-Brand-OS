@@ -25,7 +25,19 @@ async function authorize(clientId: string) {
 }
 async function rpc(client: Client, name: string, args: Record<string, unknown>): Promise<RpcResult> {
   const { data, error } = await client.rpc(name, args);
-  if (error || !data || typeof data.ok !== "boolean") return { ok: false, code: "GENERATION_FAILED" };
+  if (error || !data || typeof data.ok !== "boolean") {
+    console.error(`[calendar-drafting] RPC ${name} failed`, {
+      code: error?.code,
+      message: error?.message,
+      details: error?.details,
+    });
+    return { ok: false, code: "GENERATION_FAILED" };
+  }
+  if (!data.ok) {
+    console.warn(`[calendar-drafting] RPC ${name} returned not ok`, {
+      code: (data as RpcResult).code,
+    });
+  }
   return data as RpcResult;
 }
 export function calendarDraftingEnabled() { return process.env.CALENDAR_DRAFTING_ENABLED !== "false"; }
@@ -93,16 +105,68 @@ export async function pumpCalendarDraftBatch(clientId: string, jobId: string): P
       renew: async claim => (await rpc(client, "renew_calendar_draft_lease", leaseArgs(claim))).ok,
       produce: async (claim, shouldContinue) => {
         const admin = createAdminClient();
-        const [context, resources, eligible, ideaResult] = await Promise.all([
-          getBusinessContext(admin, clientId), getApprovedPlanningResources(admin, clientId), isCommentGateEligible(admin, clientId),
-          client.from("content_ideas").select("*").eq("client_id", clientId).eq("id", claim.ideaId)
-            .is("deleted_at", null).in("status", ["ready", "used"]).maybeSingle<ContentIdeaRow>(),
+        const [context, resources, eligible, ideaResult, slotResult] = await Promise.all([
+          getBusinessContext(admin, clientId),
+          getApprovedPlanningResources(admin, clientId),
+          isCommentGateEligible(admin, clientId),
+          admin
+            .from("content_ideas")
+            .select("*")
+            .eq("client_id", clientId)
+            .eq("id", claim.ideaId)
+            .is("deleted_at", null)
+            .in("status", ["ready", "used"])
+            .maybeSingle<ContentIdeaRow>(),
+          admin
+            .from("calendar_slots")
+            .select("draft_brief")
+            .eq("client_id", clientId)
+            .eq("id", claim.slotId)
+            .maybeSingle<{ draft_brief: Record<string, unknown> | null }>(),
         ]);
-        if (!context || ideaResult.error || !ideaResult.data) return { ok: false, code: "SOURCE_UNAVAILABLE" };
-        const source = await loadSourceContext(admin, clientId, ideaResult.data);
-        if (!source.ok) return { ok: false, code: "SOURCE_UNAVAILABLE" };
-        const generated = await produceReviewedPost({ clientId, userId: user.id, businessContext: context,
-          idea: ideaResult.data, sourceContext: source.sourceContext, resources, commentGateEligible: eligible, shouldContinue });
+        if (!context || ideaResult.error || !ideaResult.data) {
+          console.error("[calendar-drafting] Missing context or idea", {
+            hasContext: Boolean(context),
+            ideaError: ideaResult.error?.message,
+            ideaId: claim.ideaId,
+          });
+          return { ok: false, code: "SOURCE_UNAVAILABLE" };
+        }
+        // When the user left Post Type or Funnel Stage on Auto, strip the SQL
+        // placeholder override so the AI Planning Agent decides them.
+        const ideaForPlanning: ContentIdeaRow = { ...ideaResult.data };
+        const rawBrief = slotResult.data?.draft_brief;
+        if (rawBrief && typeof rawBrief === "object" && ideaForPlanning.strategy_overrides && typeof ideaForPlanning.strategy_overrides === "object") {
+          const nextOverrides = { ...(ideaForPlanning.strategy_overrides as Record<string, unknown>) };
+          if (rawBrief.autoPostType === true) delete nextOverrides.postType;
+          if (rawBrief.autoFunnelStage === true) delete nextOverrides.funnelStage;
+          ideaForPlanning.strategy_overrides = nextOverrides;
+        }
+        const source = await loadSourceContext(admin, clientId, ideaForPlanning);
+        if (!source.ok) {
+          console.error("[calendar-drafting] loadSourceContext failed", {
+            ideaId: claim.ideaId,
+            sourceType: ideaForPlanning.source_type,
+            failure: source.failure,
+          });
+          return { ok: false, code: "SOURCE_UNAVAILABLE" };
+        }
+        const generated = await produceReviewedPost({
+          clientId,
+          userId: user.id,
+          businessContext: context,
+          idea: ideaForPlanning,
+          sourceContext: source.sourceContext,
+          resources,
+          commentGateEligible: eligible,
+          shouldContinue,
+        });
+        if (!generated.ok) {
+          console.error("[calendar-drafting] produceReviewedPost failed", {
+            ideaId: claim.ideaId,
+            failure: generated.failure,
+          });
+        }
         return generated.ok ? generated : { ok: false, code: generated.failure.ok ? "GENERATION_FAILED" :
           generated.failure.code.includes("NOT_CONFIGURED") ? "NOT_CONFIGURED" : "GENERATION_FAILED" };
       },

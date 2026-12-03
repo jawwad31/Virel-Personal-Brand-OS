@@ -159,6 +159,9 @@ type FounderExperienceRow = {
   what_was_learned: string | null;
   what_changed: string | null;
   why_it_matters: string | null;
+  raw_notes?: string | null;
+  takeaway?: string | null;
+  category?: string | null;
   entry_type: "work_log" | "trend_reaction";
   reaction_type: string | null;
   source_trend_card_id: string | null;
@@ -703,12 +706,10 @@ async function loadFounderExperienceSource(
   let query = admin
     .from("founder_experiences")
     .select(
-      "id, title, what_happened, what_was_learned, what_changed, why_it_matters, entry_type, reaction_type, source_trend_card_id",
+      "id, title, what_happened, what_was_learned, what_changed, why_it_matters, raw_notes, takeaway, category, entry_type, reaction_type, source_trend_card_id",
     )
     .eq("id", sourceId)
     .eq("client_id", clientId)
-    .eq("entry_type", "work_log")
-    .is("source_trend_card_id", null)
     .is("deleted_at", null);
   if (options.requireReadySource) query = query.eq("readiness", "ready");
   const { data, error } = await query.maybeSingle<FounderExperienceRow>();
@@ -724,10 +725,14 @@ async function loadFounderExperienceSource(
       source: {
         id: data.id,
         title: data.title,
+        category: data.category ?? null,
+        entry_type: data.entry_type,
         what_happened: data.what_happened,
         what_was_learned: data.what_was_learned,
         what_changed: data.what_changed,
         why_it_matters: data.why_it_matters,
+        raw_notes: data.raw_notes ?? null,
+        takeaway: data.takeaway ?? null,
       },
       sourceArticles: [],
     },
@@ -1841,10 +1846,17 @@ export async function deletePost(
 
   const { data: linkedSlots } = await admin
     .from("calendar_slots")
-    .select("id, status, source_id")
+    .select("id, status, source_id, source_usage_id")
     .eq("client_id", clientIdResult.data)
     .eq("post_id", postIdResult.data)
-    .returns<Array<{ id: string; status: string; source_id: string | null }>>();
+    .returns<
+      Array<{
+        id: string;
+        status: string;
+        source_id: string | null;
+        source_usage_id: string | null;
+      }>
+    >();
 
   for (const slot of linkedSlots ?? []) {
     const nextStatus =
@@ -1857,12 +1869,24 @@ export async function deletePost(
       .from("calendar_slots")
       .update({
         post_id: null,
+        content_idea_id: null,
+        draft_job_id: null,
+        draft_attempts: 0,
+        draft_error_code: null,
         lease_token: null,
         lease_expires_at: null,
         status: nextStatus,
       })
       .eq("id", slot.id)
       .eq("client_id", clientIdResult.data);
+
+    if (slot.source_usage_id && nextStatus === "reserved") {
+      await admin
+        .from("source_usage")
+        .update({ status: "reserved", post_id: null, content_idea_id: null })
+        .eq("id", slot.source_usage_id)
+        .eq("client_id", clientIdResult.data);
+    }
   }
 
   await admin

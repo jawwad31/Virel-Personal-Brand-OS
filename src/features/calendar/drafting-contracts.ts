@@ -14,6 +14,8 @@ export const draftBriefSchema = z.object({
   postStructure: z.enum(POST_STRUCTURES).optional(),
   postType: z.enum(POST_TYPES).default("framework"),
   funnelStage: z.enum(FUNNEL_STAGES).default("Depth"),
+  autoPostType: z.boolean().optional(),
+  autoFunnelStage: z.boolean().optional(),
   contentPillar: z.string().trim().max(500).default(""),
   intendedReader: z.string().trim().max(500).default(""),
   primaryTakeaway: z.string().trim().max(700).default(""),
