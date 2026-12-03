@@ -17,21 +17,21 @@ export type ProposedSlotSourceKind = (typeof PROPOSED_SLOT_SOURCE_KINDS)[number]
 
 export const proposedMonthSlotSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  title: z.string().trim().min(3).max(160),
-  angle: z.string().trim().min(10).max(500),
-  pillar: z.string().trim().min(1).max(160),
-  cluster: z.string().trim().min(1).max(140),
+  title: z.string().trim().min(3).max(240),
+  angle: z.string().trim().min(10).max(1_000),
+  pillar: z.string().trim().min(1).max(240),
+  cluster: z.string().trim().min(1).max(240),
   depthLevel: z.enum(DEPTH_LEVELS),
   funnelStage: z.enum(FUNNEL_STAGES),
   contentGoal: z.enum(CONTENT_GOALS),
   postType: z.enum(POST_TYPES),
-  intendedReader: z.string().trim().min(2).max(240),
-  primaryTakeaway: z.string().trim().min(5).max(400),
-  suggestedFormat: z.string().trim().min(2).max(120),
+  intendedReader: z.string().trim().min(2).max(400),
+  primaryTakeaway: z.string().trim().min(5).max(700),
+  suggestedFormat: z.string().trim().min(2).max(300),
   sourceKind: z.enum(PROPOSED_SLOT_SOURCE_KINDS),
   sourceId: z.string().uuid().nullable(),
   sourceType: z.enum(["founder_experience", "content_resource"]).nullable(),
-  rationale: z.string().trim().min(3).max(260),
+  rationale: z.string().trim().min(3).max(600),
 });
 
 export type ProposedMonthSlot = z.infer<typeof proposedMonthSlotSchema>;

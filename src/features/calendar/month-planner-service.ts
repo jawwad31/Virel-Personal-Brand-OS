@@ -420,9 +420,9 @@ export async function approveMonthPlan(
           contentGoal: slot.contentGoal,
           postType: slot.postType,
           funnelStage: slot.funnelStage,
-          contentPillar: slot.pillar,
-          intendedReader: slot.intendedReader,
-          primaryTakeaway: slot.primaryTakeaway,
+          contentPillar: slot.pillar.slice(0, 500),
+          intendedReader: slot.intendedReader.slice(0, 500),
+          primaryTakeaway: slot.primaryTakeaway.slice(0, 700),
         },
       })
       .eq("id", result.slot_id)

@@ -55,7 +55,7 @@ export type MonthPlannerAgentResult =
   | { ok: false; reason: "not_configured" | "error" };
 
 const monthPlannerResponseSchema = z.object({
-  strategy_summary: z.string().trim().min(5).max(500),
+  strategy_summary: z.string().trim().min(5).max(1_500),
   slots: z.array(proposedMonthSlotSchema).min(1).max(31),
 });
 
@@ -146,6 +146,7 @@ export async function buildMonthPlannerPrompt(input: {
     "PILLAR-LED FILLING (ZERO FABRICATION): For remaining dates without a matching Content Bank item, set `sourceKind` to `pillar_led`, `sourceId` to `null`, and `sourceType` to `null`. Ground `pillar_led` ideas strictly in the author's configured content pillars, positioning, and strategy principles as practitioner frameworks, teardowns, or operator perspectives. NEVER fabricate client case studies, revenue figures, metrics, or fake personal stories.",
     "THESIS QUALITY: Every slot's `title` and `angle` must follow Section 8 (Weak Observation -> Strong Thesis). Never schedule generic filler like '5 benefits of AI'.",
     "AVOID DUPLICATION: Do not repeat any title or topic already listed in `existing_month_titles`.",
+    "CONCISENESS: Keep `strategy_summary` to 2-3 crisp sentences and `suggestedFormat` short and scannable (e.g. 'LinkedIn Carousel (7 slides)' or 'Text + workflow diagram').",
     "Return strict JSON only matching the schema. Every date in `target_dates` must appear once in chronological order.",
   ]
     .filter(Boolean)
