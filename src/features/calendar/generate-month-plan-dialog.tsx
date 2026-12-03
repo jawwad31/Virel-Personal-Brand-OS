@@ -134,6 +134,12 @@ export function GenerateMonthPlanDialog({
 
   async function handleApprove() {
     if (!preview || slots.length === 0) return;
+    if (!preview.previewId || !preview.previewToken) {
+      setError(
+        "This preview was generated before the latest update. Click 'Back to settings' and generate a fresh preview to approve it.",
+      );
+      return;
+    }
     setApproving(true);
     setError(null);
     try {
