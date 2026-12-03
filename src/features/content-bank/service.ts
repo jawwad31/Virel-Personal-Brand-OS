@@ -10,6 +10,7 @@ import {
   canUserDeleteBusinessRecords,
 } from "@/lib/access/client-access";
 import { writeAuditLog } from "@/lib/audit/log";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingTableError } from "@/lib/supabase/schema-errors";
 import { getServerUser } from "@/lib/supabase/session";
@@ -222,7 +223,9 @@ export async function loadContentBankUsage(clientId: string, entryId: string, so
  * (This is the former Founder Experiences page delete, moved here unchanged.)
  */
 export async function deleteContentBankExperience(
-  clientId: string, entryId: string,
+  clientId: string,
+  entryId: string,
+  options: { force?: boolean } = {},
 ): Promise<ServiceResult<void>> {
   const { user } = await getServerUser();
   if (!user) return AUTH_REQUIRED;
@@ -243,38 +246,54 @@ export async function deleteContentBankExperience(
     .maybeSingle<{ id: string; entry_type: string | null }>();
   if (fetchError || !entry) return NOT_FOUND;
 
-  const { count: citedCount, error: citeError } = await supabase
-    .from("content_ideas")
-    .select("id", { count: "exact", head: true })
-    .eq("client_id", ids.data.clientId)
-    .is("deleted_at", null)
-    .contains("source_ids_json", JSON.stringify([ids.data.entryId]));
-  if (citeError) {
-    return { ok: false, code: "UNKNOWN_ERROR", message: "Could not perform dependency check." };
-  }
-  if ((citedCount ?? 0) > 0) {
-    return { ok: false, code: "DEPENDENCY_CONFLICT", message: "This entry cannot be deleted because a Content Idea depends on it." };
-  }
+  if (!options.force) {
+    const { count: citedCount, error: citeError } = await supabase
+      .from("content_ideas")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", ids.data.clientId)
+      .is("deleted_at", null)
+      .contains("source_ids_json", JSON.stringify([ids.data.entryId]));
+    if (citeError) {
+      return { ok: false, code: "UNKNOWN_ERROR", message: "Could not perform dependency check." };
+    }
+    if ((citedCount ?? 0) > 0) {
+      return { ok: false, code: "DEPENDENCY_CONFLICT", message: "This entry cannot be deleted because a Content Idea depends on it." };
+    }
 
-  // A plain GET, not HEAD: a failed HEAD request carries no error body, so the client
-  // library would report the failure as success and hide a real dependency check error.
-  const { data: plannedSlots, error: planError } = await supabase
-    .from("calendar_slots")
-    .select("id")
-    .eq("client_id", ids.data.clientId)
-    .eq("source_id", ids.data.entryId)
-    .neq("status", "cancelled")
-    .limit(1);
-  // Before the calendar migration is applied no slot can exist, so a missing table is
-  // not a dependency. Any other error still blocks the delete.
-  if (planError && !isMissingTableError(planError)) {
-    return { ok: false, code: "UNKNOWN_ERROR", message: "Could not perform dependency check." };
-  }
-  if ((plannedSlots?.length ?? 0) > 0) {
-    return {
-      ok: false, code: "DEPENDENCY_CONFLICT",
-      message: "This entry cannot be deleted because it is planned in a content calendar. Cancel that slot first.",
-    };
+    // A plain GET, not HEAD: a failed HEAD request carries no error body, so the client
+    // library would report the failure as success and hide a real dependency check error.
+    const { data: plannedSlots, error: planError } = await supabase
+      .from("calendar_slots")
+      .select("id")
+      .eq("client_id", ids.data.clientId)
+      .eq("source_id", ids.data.entryId)
+      .neq("status", "cancelled")
+      .limit(1);
+    // Before the calendar migration is applied no slot can exist, so a missing table is
+    // not a dependency. Any other error still blocks the delete.
+    if (planError && !isMissingTableError(planError)) {
+      return { ok: false, code: "UNKNOWN_ERROR", message: "Could not perform dependency check." };
+    }
+    if ((plannedSlots?.length ?? 0) > 0) {
+      return {
+        ok: false, code: "DEPENDENCY_CONFLICT",
+        message: "This entry cannot be deleted because it is planned in a content calendar. Cancel that slot first.",
+      };
+    }
+  } else {
+    const admin = createAdminClient();
+    await admin
+      .from("calendar_slots")
+      .update({ status: "cancelled", source_id: null, source_type: null })
+      .eq("client_id", ids.data.clientId)
+      .eq("source_id", ids.data.entryId)
+      .is("post_id", null);
+    await admin
+      .from("source_usage")
+      .update({ status: "cancelled" })
+      .eq("client_id", ids.data.clientId)
+      .eq("source_id", ids.data.entryId)
+      .in("status", ["reserved"]);
   }
 
   const { data: deleted, error: deleteError } = await supabase
@@ -286,10 +305,21 @@ export async function deleteContentBankExperience(
     .select("id")
     .maybeSingle<{ id: string }>();
   if (deleteError || !deleted) {
-    if (deleteError?.code === "23503") {
+    if (options.force) {
+      const admin = createAdminClient();
+      const { error: softErr } = await admin
+        .from("founder_experiences")
+        .update({ deleted_at: new Date().toISOString(), readiness: "archived" })
+        .eq("id", ids.data.entryId)
+        .eq("client_id", ids.data.clientId);
+      if (softErr) {
+        return { ok: false, code: "UNKNOWN_ERROR", message: "Could not delete this entry. Please try again." };
+      }
+    } else if (deleteError?.code === "23503") {
       return { ok: false, code: "DEPENDENCY_CONFLICT", message: "This entry is referenced by saved content or a newsletter edition and cannot be deleted." };
+    } else {
+      return { ok: false, code: "UNKNOWN_ERROR", message: "Could not delete this entry. Please try again." };
     }
-    return { ok: false, code: "UNKNOWN_ERROR", message: "Could not delete this entry. Please try again." };
   }
 
   await writeAuditLog({
@@ -298,7 +328,67 @@ export async function deleteContentBankExperience(
     action: "founder_experience_hard_deleted",
     entityType: "founder_experience",
     entityId: ids.data.entryId,
-    metadata: { experience_id: ids.data.entryId, entry_type: entry.entry_type },
+    metadata: { experience_id: ids.data.entryId, entry_type: entry.entry_type, force: Boolean(options.force) },
+  });
+
+  refreshSources(ids.data.clientId);
+  revalidatePath(`/client/${ids.data.clientId}/dashboard`);
+  return { ok: true, data: undefined };
+}
+
+export async function deleteContentBankResource(
+  clientId: string,
+  entryId: string,
+): Promise<ServiceResult<void>> {
+  const { user } = await getServerUser();
+  if (!user) return AUTH_REQUIRED;
+  const ids = z.object({ clientId: z.string().uuid(), entryId: z.string().uuid() }).safeParse({ clientId, entryId });
+  if (!ids.success) return INVALID_INPUT;
+
+  if (!(await canUserDeleteBusinessRecords(user.id, ids.data.clientId))) {
+    return { ok: false, code: "FORBIDDEN", message: "You do not have permission to delete entries for this Client Workspace." };
+  }
+
+  const admin = createAdminClient();
+  const { data: existing, error: fetchError } = await admin
+    .from("content_resources")
+    .select("id")
+    .eq("id", ids.data.entryId)
+    .eq("client_id", ids.data.clientId)
+    .is("deleted_at", null)
+    .maybeSingle<{ id: string }>();
+  if (fetchError || !existing) return NOT_FOUND;
+
+  await admin
+    .from("calendar_slots")
+    .update({ status: "cancelled", source_id: null, source_type: null })
+    .eq("client_id", ids.data.clientId)
+    .eq("source_id", ids.data.entryId)
+    .is("post_id", null);
+  await admin
+    .from("source_usage")
+    .update({ status: "cancelled" })
+    .eq("client_id", ids.data.clientId)
+    .eq("source_id", ids.data.entryId)
+    .in("status", ["reserved"]);
+
+  const { error: softErr } = await admin
+    .from("content_resources")
+    .update({ deleted_at: new Date().toISOString(), active: false, readiness: "archived" })
+    .eq("id", ids.data.entryId)
+    .eq("client_id", ids.data.clientId);
+
+  if (softErr) {
+    return { ok: false, code: "UNKNOWN_ERROR", message: "Could not delete this resource. Please try again." };
+  }
+
+  await writeAuditLog({
+    clientId: ids.data.clientId,
+    userId: user.id,
+    action: "content_resource_deleted",
+    entityType: "content_resource",
+    entityId: ids.data.entryId,
+    metadata: { sourceType: "content_resource" },
   });
 
   refreshSources(ids.data.clientId);

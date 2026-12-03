@@ -1835,6 +1835,21 @@ export async function deletePost(
     }
   }
 
+  // Detach any calendar slot referencing this post so FK constraints on
+  // calendar_slots.post_id never block admin post deletion.
+  const admin = createAdminClient();
+  await admin
+    .from("calendar_slots")
+    .update({ post_id: null, status: "reserved" })
+    .eq("client_id", clientIdResult.data)
+    .eq("post_id", postIdResult.data)
+    .eq("status", "drafted");
+  await admin
+    .from("calendar_slots")
+    .update({ post_id: null })
+    .eq("client_id", clientIdResult.data)
+    .eq("post_id", postIdResult.data);
+
   const { error: rpcError } = await supabase.rpc(
     "delete_post_and_restore_idea",
     {

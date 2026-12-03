@@ -6,6 +6,7 @@ import {
   toggleAllowReuse,
   archiveContentBankEntry,
   deleteContentBankExperience,
+  deleteContentBankResource,
   loadContentBankUsage,
 } from "./service";
 import type { CreateContentBankEntryInput, UpdateContentBankEntryInput } from "./schemas";
@@ -64,8 +65,15 @@ export async function archiveContentBankEntryAction(
   return { error: null, success: "Entry archived." };
 }
 
-export async function deleteContentBankExperienceAction(clientId: string, entryId: string) {
-  const result = await deleteContentBankExperience(clientId, entryId);
+export async function deleteContentBankExperienceAction(
+  clientId: string,
+  entryId: string,
+  sourceType: "founder_experience" | "content_resource" = "founder_experience",
+) {
+  const result =
+    sourceType === "content_resource"
+      ? await deleteContentBankResource(clientId, entryId)
+      : await deleteContentBankExperience(clientId, entryId, { force: true });
   return result.ok
     ? { ok: true as const, error: null }
     : { ok: false as const, error: result.message };

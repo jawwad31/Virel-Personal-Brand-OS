@@ -220,7 +220,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
             ...(!resourceHidden && !busy ? [{ label: entry.allowReuse ? "Make single-use" : "Make reusable", icon: RefreshCw, disabledReason: editReason, onSelect: () => mutate(entry, "reuse") }] : []),
             ...(available ? [{ label: "Use in newsletter", icon: Mail, disabledReason: newsletterReason, onSelect: () => router.push(`/client/${clientId}/newsletter?new=true&sources=${entry.id}`) }] : []),
             ...(!resourceHidden && entry.readiness !== "archived" && !busy ? [{ label: "Archive", icon: Archive, disabledReason: editReason, onSelect: () => mutate(entry, "archive") }] : []),
-            ...(isAdmin && entry.sourceType === "founder_experience" && !busy ? [{ label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(entry) }] : []),
+            ...(isAdmin && !busy ? [{ label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(entry) }] : []),
           ];
           return <li key={key} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-border-subtle px-5 py-4 first:border-t-0 sm:grid-cols-[40px_minmax(0,1fr)_auto]">
             <div aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-primary-soft text-link">
@@ -297,12 +297,22 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
     <DestructiveConfirmDialog
       open={deleteTarget !== null}
       onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
-      recordType={deleteTarget?.entryType === "trend_reaction" ? "Trend Reaction" : "Experience"}
+      recordType={
+        deleteTarget?.sourceType === "content_resource"
+          ? "Lead Magnet / Resource"
+          : deleteTarget?.entryType === "trend_reaction"
+            ? "Trend Reaction"
+            : "Content Bank Entry"
+      }
       recordTitle={deleteTarget?.title ?? ""}
-      description="This permanently deletes the entry. It is refused while an idea, calendar slot or saved content depends on it. Archive the entry instead to keep its history."
+      description="This deletes the entry from Content Bank and cancels any un-drafted calendar slots linked to it. Published posts remain intact."
       onConfirm={async () => {
         if (!deleteTarget) return { ok: false, error: "No entry selected." };
-        const result = await deleteContentBankExperienceAction(clientId, deleteTarget.id);
+        const result = await deleteContentBankExperienceAction(
+          clientId,
+          deleteTarget.id,
+          deleteTarget.sourceType,
+        );
         return result.ok ? { ok: true } : { ok: false, error: result.error ?? "Failed to delete entry." };
       }}
       onSuccess={() => { setDeleteTarget(null); setSuccess("Entry deleted."); router.refresh(); }}
