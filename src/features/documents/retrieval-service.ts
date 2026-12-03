@@ -187,3 +187,116 @@ export async function retrieveScopedExcerpts(
   scoredExcerpts.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return scoredExcerpts.slice(0, maxResults);
 }
+
+export type ProfileReferenceExcerpt = {
+  documentId: string;
+  filename: string;
+  sectionTitle: string | null;
+  excerpt: string;
+};
+
+/**
+ * Loads scoped excerpts from active `profile_reference` documents (e.g. Personal Brand Strategy.md)
+ * for a single workspace. Degrades cleanly to `[]` if none exist or if the client stub lacks `.from`.
+ * When `query` is provided, ranks sections by query relevance and backfills leading strategy sections
+ * so core positioning/pillars are never silently dropped when a post topic uses different wording.
+ */
+export async function loadProfileReferenceContext(
+  customClient: SupabaseAnyClient,
+  clientId: string,
+  options: {
+    query?: string;
+    maxExcerpts?: number;
+    maxTotalChars?: number;
+  } = {},
+): Promise<ProfileReferenceExcerpt[]> {
+  if (typeof customClient?.from !== "function") {
+    return [];
+  }
+
+  const { data: docs, error } = await customClient
+    .from("client_documents")
+    .select("id, filename, content_text, updated_at")
+    .eq("client_id", clientId)
+    .eq("purpose", "profile_reference")
+    .eq("status", "ready")
+    .is("deleted_at", null)
+    .order("updated_at", { ascending: false })
+    .limit(5);
+
+  if (error || !docs || docs.length === 0) {
+    return [];
+  }
+
+  const maxExcerpts = options.maxExcerpts ?? 8;
+  const maxTotalChars = options.maxTotalChars ?? 6_500;
+  const queryText = (options.query ?? "").trim();
+
+  type Candidate = ProfileReferenceExcerpt & { score: number; order: number };
+  const candidates: Candidate[] = [];
+  let order = 0;
+
+  for (const doc of docs) {
+    const content = (doc.content_text ?? "").trim();
+    if (!content) continue;
+
+    if (content.length <= 1_400) {
+      candidates.push({
+        documentId: doc.id,
+        filename: doc.filename,
+        sectionTitle: null,
+        excerpt: content,
+        score: queryText ? scoreChunkRelevance(queryText, content, doc.filename) + 0.25 : 1,
+        order: order++,
+      });
+      continue;
+    }
+
+    const chunks = chunkDocumentContent(content);
+    for (const chunk of chunks) {
+      const score = queryText
+        ? scoreChunkRelevance(queryText, chunk.text, chunk.sectionTitle)
+        : 0;
+      candidates.push({
+        documentId: doc.id,
+        filename: doc.filename,
+        sectionTitle: chunk.sectionTitle,
+        excerpt: chunk.text,
+        score,
+        order: order++,
+      });
+    }
+  }
+
+  if (candidates.length === 0) return [];
+
+  if (queryText) {
+    candidates.sort((a, b) => b.score - a.score || a.order - b.order);
+  } else {
+    candidates.sort((a, b) => a.order - b.order);
+  }
+
+  const selected: ProfileReferenceExcerpt[] = [];
+  let totalChars = 0;
+
+  for (const item of candidates) {
+    if (selected.length >= maxExcerpts) break;
+    const remaining = maxTotalChars - totalChars;
+    if (remaining < 180) break;
+
+    const trimmed =
+      item.excerpt.length > remaining
+        ? `${item.excerpt.slice(0, remaining - 3).trimEnd()}...`
+        : item.excerpt;
+
+    selected.push({
+      documentId: item.documentId,
+      filename: item.filename,
+      sectionTitle: item.sectionTitle,
+      excerpt: trimmed,
+    });
+    totalChars += trimmed.length;
+  }
+
+  return selected;
+}

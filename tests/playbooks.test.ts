@@ -5,9 +5,11 @@ import {
   PLAYBOOK_MANIFEST,
 } from "@/lib/ai/playbooks/manifest";
 import {
+  loadCalendarPlanningPlaybook,
   loadContentPlaybook,
   loadPlanningPlaybook,
   loadReviewPlaybook,
+  loadStagePlaybook,
   resolvePlaybookPath,
   validatePlaybookManifest,
 } from "@/lib/ai/playbooks/loader";
@@ -47,5 +49,26 @@ describe("production playbook manifest", () => {
     expect(PLAYBOOK_MANIFEST.content).toContain(
       "resources/coldiq/coldiq-writing-guide.md",
     );
+  });
+
+  it("loads Personal Brand Content Operating System across planning, calendar, writing, and QA without touching research", async () => {
+    const planning = await loadPlanningPlaybook();
+    const calendar = await loadCalendarPlanningPlaybook();
+    const content = await loadContentPlaybook(planFixture);
+    const review = await loadReviewPlaybook(planFixture);
+    const research = await loadStagePlaybook("research-synthesis");
+
+    expect(planning).toContain("content-operating-system.md#universal");
+    expect(planning).toContain("content-operating-system.md#selection");
+    expect(planning).toContain("Content Depth (3-Tier Calibration)");
+    expect(calendar).toContain("Content Calendar Design");
+    expect(calendar).toContain("Content Clusters");
+    expect(content).toContain("content-operating-system.md#writing_overlay");
+    expect(content).toContain("Practitioner-First Framing");
+    expect(review).toContain("content-operating-system.md#qa_overlay");
+    expect(review).toContain("Personal Brand OS Quality Filter");
+    expect(research).not.toContain("content-operating-system.md");
+    expect(calendar).not.toContain("Short-Form Video Principles");
+    expect(calendar).not.toContain("Instagram and Facebook are the initial priority");
   });
 });

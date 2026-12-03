@@ -73,6 +73,7 @@ export const SECTIONED_PLAYBOOK_FILES = [
   "resources/coldiq/hooks.md",
   "resources/coldiq/storytelling.md",
   "resources/coldiq/cta.md",
+  "resources/editorial/content-operating-system.md",
 ] as const;
 
 export const ALLOWED_PLAYBOOK_FILES = [

@@ -1,6 +1,9 @@
 import "server-only";
 
-import { computeContentHash } from "@/features/documents/retrieval-service";
+import {
+  computeContentHash,
+  loadProfileReferenceContext,
+} from "@/features/documents/retrieval-service";
 import {
   directContentBankContextSchema,
   STANDALONE_SOURCE_MAX_BYTES,
@@ -1049,6 +1052,23 @@ export async function produceReviewedPost(input: {
   const supabase = await createClient();
   let generationPlan: GenerationPlanV2;
 
+  const adminForContext = createAdminClient();
+  const profileReferences = await loadProfileReferenceContext(
+    adminForContext,
+    input.clientId,
+    {
+      query: [
+        input.idea.angle,
+        input.idea.content_pillar,
+        input.sourceContext.sourceTitle,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      maxExcerpts: 6,
+      maxTotalChars: 5_500,
+    },
+  );
+
   if (
     planDecision.action === "reuse" &&
     validatePlanAgainstCompatibility(planDecision.plan, compatibility).length === 0
@@ -1075,6 +1095,7 @@ export async function produceReviewedPost(input: {
       strategyOverrides,
       compatibility,
       resources: input.resources,
+      profileReferences,
     });
 
     if (!replanResult.ok) {
@@ -1151,7 +1172,7 @@ export async function produceReviewedPost(input: {
   };
   if (input.shouldContinue && !(await input.shouldContinue())) return { ok: false, failure: GENERIC_FAILURE };
   const visualReferences = await getActiveVisualReferenceStyles(
-    createAdminClient(),
+    adminForContext,
     input.clientId,
   );
   const agentResult = await runContentAgent({
@@ -1161,6 +1182,7 @@ export async function produceReviewedPost(input: {
     idea: contentIdeaContext,
     sourceContext,
     visualReferences,
+    profileReferences,
   });
 
   if (!agentResult.ok) {

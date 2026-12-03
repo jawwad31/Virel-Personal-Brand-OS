@@ -27,6 +27,7 @@ import {
 } from "@/lib/ai/playbooks/strategy-compatibility";
 
 import { generateIdeasRequestSchema } from "./schemas";
+import { loadProfileReferenceContext } from "@/features/documents/retrieval-service";
 
 export type ServiceResult<T> =
   | { ok: true; data: T }
@@ -661,10 +662,15 @@ export async function generateContentIdeas(
   );
   if (!source.ok) return source.failure;
 
-  const [recentAngles, resources, commentGateEligible] = await Promise.all([
+  const [recentAngles, resources, commentGateEligible, profileReferences] = await Promise.all([
     getRecentIdeaAngles(admin, clientIdResult.data),
     getApprovedPlanningResources(admin, clientIdResult.data),
     isCommentGateEligible(admin, clientIdResult.data),
+    loadProfileReferenceContext(admin, clientIdResult.data, {
+      query: source.sourceTitle,
+      maxExcerpts: 6,
+      maxTotalChars: 5_500,
+    }),
   ]);
   const compatibility = buildCompatibilityForSource({
     businessContext,
@@ -680,6 +686,7 @@ export async function generateContentIdeas(
     recentAngles,
     compatibility,
     resources,
+    profileReferences,
   });
 
   if (!planningResult.ok) {

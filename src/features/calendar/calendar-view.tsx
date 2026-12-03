@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { CalendarDays, CalendarPlus, Check, CheckCheck, CircleDashed, Diamond, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, CalendarPlus, Check, CheckCheck, CircleDashed, Diamond, Sparkles, TriangleAlert, X, type LucideIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { cancelCalendarSlotsAction } from "./actions";
 import { AddToCalendarDialog, type CalendarEntryChoice } from "./add-to-calendar-dialog";
 import { WEEKDAY_LABELS, formatLongDate, formatShortDate, monthWeeks } from "./dates";
 import { EntryPickerDialog } from "./entry-picker-dialog";
+import { GenerateMonthPlanDialog } from "./generate-month-plan-dialog";
 import type { CalendarSlotRecord } from "./queries";
 import { ReplanMonthDialog } from "./replan-month-dialog";
 import {
@@ -110,6 +111,7 @@ export function CalendarView({
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState<CalendarEntryChoice | null>(null);
   const [replanning, setReplanning] = useState(false);
+  const [generatingMonth, setGeneratingMonth] = useState(false);
 
   const dated = useMemo(() => slots.filter((slot) => slot.scheduledDate && slotState(slot)), [slots]);
   const undated = useMemo(() => slots.filter((slot) => !slot.scheduledDate), [slots]);
@@ -168,6 +170,15 @@ export function CalendarView({
             type="button"
             variant="outline"
             size="sm"
+            disabled={!canPlan}
+            onClick={() => setGeneratingMonth(true)}
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" /> Generate month plan
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             disabled={!canPlan || movable.length === 0 || !calendar}
             onClick={() => setReplanning(true)}
           >
@@ -204,9 +215,14 @@ export function CalendarView({
           title="Nothing on the calendar yet"
           description="Pick a Content Bank entry, then choose the date to post it."
           action={
-            <Button type="button" variant="brand" size="sm" disabled={!canPlan} onClick={() => setPicking(true)}>
-              <CalendarPlus className="h-4 w-4" aria-hidden="true" /> Add entry
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button type="button" variant="brand" size="sm" disabled={!canPlan} onClick={() => setGeneratingMonth(true)}>
+                <Sparkles className="h-4 w-4" aria-hidden="true" /> Generate month plan
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={!canPlan} onClick={() => setPicking(true)}>
+                <CalendarPlus className="h-4 w-4" aria-hidden="true" /> Add entry
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -317,6 +333,22 @@ export function CalendarView({
         onChoose={(entry) => { setPicking(false); setAdding(entry); }}
       />
       <AddToCalendarDialog clientId={clientId} entry={adding} onClose={() => setAdding(null)} />
+      <GenerateMonthPlanDialog
+        clientId={clientId}
+        monthKey={monthKey}
+        monthLabel={monthLabel}
+        open={generatingMonth}
+        onClose={() => setGeneratingMonth(false)}
+        onApproved={(result) =>
+          setNotice({
+            kind: "success",
+            text:
+              result.skippedCount > 0
+                ? `Added ${result.addedCount} ${result.addedCount === 1 ? "slot" : "slots"} to ${monthLabel} (${result.skippedCount} skipped).`
+                : `Added ${result.addedCount} ${result.addedCount === 1 ? "slot" : "slots"} to ${monthLabel}. You can now draft or replan them anytime.`,
+          })
+        }
+      />
       {calendar ? (
         <ReplanMonthDialog
           clientId={clientId}

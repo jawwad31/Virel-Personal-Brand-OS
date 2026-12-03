@@ -121,6 +121,10 @@ async function joinPlaybookParts(parts: Array<Promise<string> | string>) {
 export async function loadPlanningPlaybook(): Promise<string> {
   return joinPlaybookParts([
     loadStagePlaybook("planning"),
+    loadPlaybookSections("resources/editorial/content-operating-system.md", [
+      "universal",
+      "selection",
+    ]),
     loadPlaybookSections("resources/coldiq/post-structure-templates.md", [
       "universal",
       "selection",
@@ -131,6 +135,16 @@ export async function loadPlanningPlaybook(): Promise<string> {
       "selection",
     ]),
     loadPlaybookSections("resources/coldiq/cta.md", ["universal", "selection"]),
+  ]);
+}
+
+export async function loadCalendarPlanningPlaybook(): Promise<string> {
+  return joinPlaybookParts([
+    loadPlaybookSections("resources/editorial/content-operating-system.md", [
+      "universal",
+      "selection",
+    ]),
+    loadPlaybookFile("resources/coldiq/formats.md"),
   ]);
 }
 
@@ -159,6 +173,9 @@ function selectedCraftSections(plan: GenerationPlanV2) {
 export async function loadContentPlaybook(plan: GenerationPlanV2): Promise<string> {
   return joinPlaybookParts([
     loadStagePlaybook("content"),
+    loadPlaybookSections("resources/editorial/content-operating-system.md", [
+      "writing_overlay",
+    ]),
     ...selectedCraftSections(plan),
   ]);
 }
@@ -166,6 +183,9 @@ export async function loadContentPlaybook(plan: GenerationPlanV2): Promise<strin
 export async function loadReviewPlaybook(plan: GenerationPlanV2): Promise<string> {
   return joinPlaybookParts([
     loadStagePlaybook("review"),
+    loadPlaybookSections("resources/editorial/content-operating-system.md", [
+      "qa_overlay",
+    ]),
     ...selectedCraftSections(plan),
   ]);
 }
