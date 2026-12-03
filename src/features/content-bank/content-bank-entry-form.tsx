@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,11 +42,37 @@ export function ContentBankEntryForm({
   onCancel: () => void; onSaved: () => void;
 }) {
   const initial = entryValues(entry);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [category, setCategory] = useState<ContentBankCategory>(entry?.category ?? (canManageExperiences ? "observation" : "lead_magnet"));
+  const [titleValue, setTitleValue] = useState(String(initial.title ?? ""));
+  const [rawNotesValue, setRawNotesValue] = useState(String(initial.rawNotes ?? ""));
+  const [uploadedFilename, setUploadedFilename] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const isResource = entry ? entry.sourceType === "content_resource" : category === "lead_magnet";
   const isReaction = entry?.entryType === "trend_reaction";
+
+  function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.name.endsWith(".md") && !file.name.endsWith(".txt")) {
+      setError("Only .md and .txt files can be imported directly.");
+      return;
+    }
+    setError(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = String(e.target?.result ?? "").slice(0, 30_000);
+      setRawNotesValue(text);
+      setUploadedFilename(file.name);
+      if (!titleValue.trim()) {
+        setTitleValue(
+          file.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 200),
+        );
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  }
 
   function textField(name: string, label: string, maxLength: number, multiline = true, required = false) {
     const props = { name, defaultValue: String(initial[name] ?? ""), maxLength, required };
@@ -106,8 +133,56 @@ export function ContentBankEntryForm({
           </select>
         </label>
       </div>
-      {textField("title", "Title", 200, false, true)}
-      {textField("rawNotes", "Raw notes / pasted transcript", 10_000)}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-dashed border-brand-purple/40 bg-white px-3.5 py-2.5">
+        <div className="text-caption text-muted-foreground">
+          {uploadedFilename ? (
+            <span className="font-medium text-near-black">
+              Imported: {uploadedFilename}
+            </span>
+          ) : (
+            "Optional: upload a .md or .txt file (case study, private evidence, SOP, or notes) to populate this entry."
+          )}
+        </div>
+        <div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.txt"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" /> Import .md / .txt
+          </Button>
+        </div>
+      </div>
+
+      <label className="flex flex-col gap-1.5 text-small font-medium">
+        Title
+        <Input
+          name="title"
+          value={titleValue}
+          onChange={(e) => setTitleValue(e.target.value)}
+          maxLength={200}
+          required
+        />
+      </label>
+
+      <label className="flex flex-col gap-1.5 text-small font-medium">
+        Raw notes / uploaded document text
+        <Textarea
+          name="rawNotes"
+          value={rawNotesValue}
+          onChange={(e) => setRawNotesValue(e.target.value)}
+          maxLength={30_000}
+          rows={5}
+        />
+      </label>
       {isResource ? <>
         <p className="text-small text-muted-foreground">Delivery is manual. Add a URL or delivery instructions. Raw notes and the resource description are saved separately.</p>
         <label className="flex flex-col gap-1.5 text-small font-medium">Resource type

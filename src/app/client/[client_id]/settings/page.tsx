@@ -122,7 +122,14 @@ async function DocumentsSection({
   role: NonNullable<Awaited<ReturnType<typeof getCurrentUserRoleForClient>>>;
 }) {
   const docs = await listClientDocuments(clientId);
-  return <DocumentManager clientId={clientId} role={role} documents={docs} />;
+  return (
+    <DocumentManager
+      clientId={clientId}
+      role={role}
+      documents={docs}
+      profileReferenceOnly
+    />
+  );
 }
 
 async function VisualReferencesSection({

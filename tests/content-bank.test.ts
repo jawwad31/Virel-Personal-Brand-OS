@@ -17,7 +17,7 @@ import {
 
 describe("Content Bank and Safe Reuse (P02)", () => {
   describe("Schemas & Categories", () => {
-    it("validates all 8 approved Content Bank categories", () => {
+    it("validates all 9 approved Content Bank categories", () => {
       const expectedCategories: ContentBankCategory[] = [
         "problem_solved",
         "case_study",
@@ -26,6 +26,7 @@ describe("Content Bank and Safe Reuse (P02)", () => {
         "observation",
         "process",
         "achievement",
+        "private_evidence",
         "lead_magnet",
       ];
       expect(CONTENT_BANK_CATEGORIES).toEqual(expectedCategories);

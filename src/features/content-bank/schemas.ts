@@ -10,6 +10,7 @@ export const CONTENT_BANK_CATEGORIES = [
   "observation",
   "process",
   "achievement",
+  "private_evidence",
   "lead_magnet",
 ] as const;
 
@@ -23,7 +24,8 @@ export const CONTENT_BANK_CATEGORY_LABELS: Record<ContentBankCategory, string> =
   observation: "Original Observation",
   process: "Process / Walkthrough",
   achievement: "Achievement",
-  lead_magnet: "Lead Magnet / Asset",
+  private_evidence: "Private Evidence / Uploaded File",
+  lead_magnet: "Lead Magnet / Reader Download",
 };
 
 export const CONTENT_BANK_READINESS = ["draft", "ready", "archived"] as const;
@@ -98,7 +100,7 @@ export type ContentBankEntry = z.infer<typeof contentBankEntrySchema>;
 const contentBankFieldsSchema = z.object({
   category: z.enum(CONTENT_BANK_CATEGORIES),
   title: z.string().trim().min(1, "Title is required.").max(200),
-  rawNotes: z.string().trim().max(10_000).optional(),
+  rawNotes: z.string().trim().max(30_000).optional(),
   takeaway: z.string().trim().max(2_000).optional(),
   whatHappened: z.string().trim().max(4_000).optional(),
   whatWasLearned: z.string().trim().max(4_000).optional(),

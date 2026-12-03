@@ -37,28 +37,34 @@ interface DocumentManagerProps {
   clientId: string;
   role: EffectiveClientRole;
   documents: ClientDocument[];
+  profileReferenceOnly?: boolean;
 }
 
 export function DocumentManager({
   clientId,
   role,
   documents: initialDocs,
+  profileReferenceOnly = false,
 }: DocumentManagerProps) {
   const [documents, setDocuments] = useState(initialDocs);
-  const [selectedPurpose, setSelectedPurpose] = useState<string>("all");
+  const [selectedPurpose, setSelectedPurpose] = useState<string>(
+    profileReferenceOnly ? "profile_reference" : "all",
+  );
   const [previewDoc, setPreviewDoc] = useState<ClientDocument | null>(null);
 
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [uploadFilename, setUploadFilename] = useState("");
   const [uploadContent, setUploadContent] = useState("");
-  const [uploadPurpose, setUploadPurpose] =
-    useState<DocumentPurpose>("source_material");
+  const [uploadPurpose, setUploadPurpose] = useState<DocumentPurpose>(
+    profileReferenceOnly ? "profile_reference" : "source_material",
+  );
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [isPending, startTransition] = useTransition();
   const isAdmin = canRoleManageClientSetup(role);
 
   const filteredDocs = documents.filter((doc) => {
+    if (profileReferenceOnly) return doc.purpose === "profile_reference";
     if (selectedPurpose !== "all" && doc.purpose !== selectedPurpose) return false;
     return true;
   });
@@ -136,49 +142,61 @@ export function DocumentManager({
     <div className="flex flex-col gap-6">
       {/* Action Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-small font-semibold text-muted-foreground mr-1">
-            Purpose:
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelectedPurpose("all")}
-            className={cn(
-              "min-h-[38px] rounded-full px-3 py-1 text-caption font-medium transition-colors sm:min-h-0",
-              selectedPurpose === "all"
-                ? "bg-near-black text-white"
-                : "bg-surface-container-low text-muted-foreground hover:bg-surface-container",
-            )}
-          >
-            All ({documents.length})
-          </button>
-          {DOCUMENT_PURPOSES.map((purpose) => {
-            const count = documents.filter((d) => d.purpose === purpose).length;
-            return (
-              <button
-                key={purpose}
-                type="button"
-                onClick={() => setSelectedPurpose(purpose)}
-                className={cn(
-                  "min-h-[38px] rounded-full px-3 py-1 text-caption font-medium transition-colors sm:min-h-0",
-                  selectedPurpose === purpose
-                    ? "bg-near-black text-white"
-                    : "bg-surface-container-low text-muted-foreground hover:bg-surface-container",
-                )}
-              >
-                {DOCUMENT_PURPOSE_LABELS[purpose].split(" ")[0]} ({count})
-              </button>
-            );
-          })}
-        </div>
+        {profileReferenceOnly ? (
+          <p className="text-small text-muted-foreground">
+            Brand &amp; strategy reference files ({filteredDocs.length}). Upload
+            case studies, private evidence, and lead magnets in{" "}
+            <strong className="font-medium text-near-black">Content Bank</strong>{" "}
+            so you can reuse them across posts and calendar slots.
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-small font-semibold text-muted-foreground mr-1">
+              Purpose:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedPurpose("all")}
+              className={cn(
+                "min-h-[38px] rounded-full px-3 py-1 text-caption font-medium transition-colors sm:min-h-0",
+                selectedPurpose === "all"
+                  ? "bg-near-black text-white"
+                  : "bg-surface-container-low text-muted-foreground hover:bg-surface-container",
+              )}
+            >
+              All ({documents.length})
+            </button>
+            {DOCUMENT_PURPOSES.map((purpose) => {
+              const count = documents.filter((d) => d.purpose === purpose).length;
+              return (
+                <button
+                  key={purpose}
+                  type="button"
+                  onClick={() => setSelectedPurpose(purpose)}
+                  className={cn(
+                    "min-h-[38px] rounded-full px-3 py-1 text-caption font-medium transition-colors sm:min-h-0",
+                    selectedPurpose === purpose
+                      ? "bg-near-black text-white"
+                      : "bg-surface-container-low text-muted-foreground hover:bg-surface-container",
+                  )}
+                >
+                  {DOCUMENT_PURPOSE_LABELS[purpose].split(" ")[0]} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <button
           type="button"
           onClick={() => setIsUploadOpen(true)}
-          className={cn(buttonVariants({ variant: "brand" }), "gap-2 self-start")}
+          disabled={profileReferenceOnly && !isAdmin}
+          className={cn(buttonVariants({ variant: "brand" }), "gap-2 self-start shrink-0")}
         >
           <Upload className="h-4 w-4" />
-          Upload Document (.md / .txt)
+          {profileReferenceOnly
+            ? "Upload Profile Doc (.md / .txt)"
+            : "Upload Document (.md / .txt)"}
         </button>
       </div>
 
@@ -188,11 +206,14 @@ export function DocumentManager({
           <CardHeader>
             <CardTitle className="text-card-title flex items-center gap-2">
               <FileCode className="h-5 w-5 text-link" />
-              Upload Supporting Document
+              {profileReferenceOnly
+                ? "Upload Brand & Strategy Document"
+                : "Upload Supporting Document"}
             </CardTitle>
             <p className="text-caption text-muted-foreground">
-              Add Markdown briefs, case study notes, or raw transcripts. Content is
-              securely isolated to this workspace and indexed for relevant draft retrieval.
+              {profileReferenceOnly
+                ? "Upload your Personal Brand Strategy, Agency Master Brief, or positioning manifesto. Virel loads these automatically during Monthly Calendar Generation, Post Planning, and Drafting."
+                : "Add Markdown briefs, case study notes, or raw transcripts. Content is securely isolated to this workspace and indexed for relevant draft retrieval."}
             </p>
           </CardHeader>
           <CardContent>
@@ -226,30 +247,36 @@ export function DocumentManager({
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-small font-medium">Purpose</label>
-                  <select
-                    value={uploadPurpose}
-                    onChange={(e) =>
-                      setUploadPurpose(e.target.value as DocumentPurpose)
-                    }
-                    className="rounded-md border border-border-grey bg-white px-3 py-2 text-small"
-                  >
-                    {DOCUMENT_PURPOSES.map((p) => (
-                      <option
-                        key={p}
-                        value={p}
-                        disabled={
-                          (p === "reader_download" || p === "profile_reference") &&
+                  {profileReferenceOnly ? (
+                    <div className="flex h-10 items-center rounded-md border border-border-grey bg-soft-white px-3 text-small text-near-black">
+                      Profile Reference (Brand &amp; Strategy Doc)
+                    </div>
+                  ) : (
+                    <select
+                      value={uploadPurpose}
+                      onChange={(e) =>
+                        setUploadPurpose(e.target.value as DocumentPurpose)
+                      }
+                      className="rounded-md border border-border-grey bg-white px-3 py-2 text-small"
+                    >
+                      {DOCUMENT_PURPOSES.map((p) => (
+                        <option
+                          key={p}
+                          value={p}
+                          disabled={
+                            (p === "reader_download" || p === "profile_reference") &&
+                            !isAdmin
+                          }
+                        >
+                          {DOCUMENT_PURPOSE_LABELS[p]}
+                          {(p === "reader_download" || p === "profile_reference") &&
                           !isAdmin
-                        }
-                      >
-                        {DOCUMENT_PURPOSE_LABELS[p]}
-                        {(p === "reader_download" || p === "profile_reference") &&
-                        !isAdmin
-                          ? " (Admin only)"
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
+                            ? " (Admin only)"
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 
