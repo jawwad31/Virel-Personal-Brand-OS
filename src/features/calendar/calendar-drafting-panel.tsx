@@ -109,7 +109,15 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
           {!job.canResume ? <p className="text-small text-muted-foreground">The user who started this batch can resume it. An administrator can cancel it.</p> : null}
         </div> : null}
       </div> : null}
-      <div role="status" aria-live="polite" className="text-small">{notice}</div>
+      {notice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-control border border-border-grey bg-surface-sunken px-3 py-2 text-small text-near-black"
+        >
+          {notice}
+        </div>
+      ) : null}
       {!active && enabled ? <>
         {eligible.length ? <div className="flex flex-col gap-3">
           {eligible.map(slot => {
@@ -160,6 +168,14 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
               </div> : null}
             </div>;
           })}
+          {notice ? (
+            <div
+              role="alert"
+              className="rounded-control border border-warning/40 bg-warning/10 px-3 py-2 text-small font-medium text-warning-strong"
+            >
+              {notice}
+            </div>
+          ) : null}
           <Button type="button" disabled={busy || selected.length === 0} onClick={() => void start()}>{busy ? "Drafting…" : `Generate ${selected.length} selected ${selected.length === 1 ? "post" : "posts"}`}</Button>
         </div> : <p className="text-small text-muted-foreground">No unfinished slots are available to draft. News placeholders need timely material before they can be drafted.</p>}
       </> : null}

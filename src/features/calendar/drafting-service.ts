@@ -16,7 +16,11 @@ import type { CalendarServiceResult } from "./service";
 type Client = Awaited<ReturnType<typeof createClient>>;
 type RpcResult = { ok: boolean; code?: string; job_id?: string; slot_id?: string; idea_id?: string;
   lease_token?: string; post_id?: string; done?: boolean; busy?: boolean };
-const fail = (code: string) => ({ ok: false as const, code, message: DRAFT_ERROR_COPY[code] ?? "The batch could not continue. Refresh and try again." });
+const fail = (code: string) => ({
+  ok: false as const,
+  code,
+  message: `${DRAFT_ERROR_COPY[code] ?? "The batch could not continue. Refresh and try again."} (${code})`,
+});
 async function authorize(clientId: string) {
   const { user } = await getServerUser();
   if (!user || !z.string().uuid().safeParse(clientId).success) return null;
@@ -72,6 +76,53 @@ export async function startCalendarDraftBatch(clientId: string, calendarId: stri
   if (!getOpenRouterConfig("LLM_CONTENT_MODEL")) return fail("NOT_CONFIGURED");
   const parsed = startDraftBatchSchema.safeParse(input);
   if (!parsed.success || !z.string().uuid().safeParse(calendarId).success) return fail("VALIDATION_ERROR");
+
+  // Self-heal any selected unfinished slot whose post was previously deleted so
+  // stale source_usage='used' or stale content_idea_id never blocks re-drafting.
+  try {
+    const admin = createAdminClient();
+    const slotIds = parsed.data.slots.map((s) => s.slotId);
+    const { data: selectedSlots } = await admin
+      .from("calendar_slots")
+      .select("id, post_id, status, source_usage_id, content_idea_id, draft_attempts")
+      .eq("client_id", clientId)
+      .eq("calendar_id", calendarId)
+      .in("id", slotIds)
+      .returns<
+        Array<{
+          id: string;
+          post_id: string | null;
+          status: string;
+          source_usage_id: string | null;
+          content_idea_id: string | null;
+          draft_attempts: number;
+        }>
+      >();
+    const usageIdsToReserve = (selectedSlots ?? [])
+      .filter((s) => !s.post_id && s.source_usage_id && ["reserved", "failed"].includes(s.status))
+      .map((s) => s.source_usage_id as string);
+    if (usageIdsToReserve.length > 0) {
+      await admin
+        .from("source_usage")
+        .update({ status: "reserved", post_id: null })
+        .eq("client_id", clientId)
+        .in("id", usageIdsToReserve)
+        .eq("status", "used");
+    }
+    const staleIdeaSlotIds = (selectedSlots ?? [])
+      .filter((s) => !s.post_id && s.content_idea_id && s.draft_attempts === 0)
+      .map((s) => s.id);
+    if (staleIdeaSlotIds.length > 0) {
+      await admin
+        .from("calendar_slots")
+        .update({ content_idea_id: null })
+        .eq("client_id", clientId)
+        .in("id", staleIdeaSlotIds);
+    }
+  } catch {
+    // Non-fatal: proceed to RPC which enforces all invariants.
+  }
+
   const client = await createClient();
   const result = await rpc(client, "start_calendar_draft_job", {
     p_client_id: clientId, p_calendar_id: calendarId, p_request_key: parsed.data.requestKey,
