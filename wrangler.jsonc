@@ -13,6 +13,7 @@
   },
   "keep_vars": true,
   "vars": {
+    "CALENDAR_DRAFTING_ENABLED": "true",
     "LLM_CONTENT_MODEL": "anthropic/claude-sonnet-5.5",
     "LLM_PLANNING_MODEL": "openai/gpt-6.2-sol",
     "LLM_REVIEW_MODEL": "anthropic/claude-haiku-5.5",

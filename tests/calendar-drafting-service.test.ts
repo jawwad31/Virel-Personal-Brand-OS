@@ -24,8 +24,8 @@ describe("calendar drafting service gates", () => {
     state[key]=false; const result = await startCalendarDraftBatch(clientId,calendarId,input);
     expect(result.ok).toBe(false); expect(state.rpc).not.toHaveBeenCalled();
   });
-  it("defaults off and requires a configured provider", async () => {
-    vi.stubEnv("CALENDAR_DRAFTING_ENABLED","");
+  it("respects explicit disable flag and requires a configured provider", async () => {
+    vi.stubEnv("CALENDAR_DRAFTING_ENABLED","false");
     expect((await startCalendarDraftBatch(clientId,calendarId,input)).ok).toBe(false);
     vi.stubEnv("CALENDAR_DRAFTING_ENABLED","true"); state.configured=false;
     const result=await startCalendarDraftBatch(clientId,calendarId,input);

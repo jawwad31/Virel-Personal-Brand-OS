@@ -28,7 +28,7 @@ async function rpc(client: Client, name: string, args: Record<string, unknown>):
   if (error || !data || typeof data.ok !== "boolean") return { ok: false, code: "GENERATION_FAILED" };
   return data as RpcResult;
 }
-export function calendarDraftingEnabled() { return process.env.CALENDAR_DRAFTING_ENABLED === "true"; }
+export function calendarDraftingEnabled() { return process.env.CALENDAR_DRAFTING_ENABLED !== "false"; }
 
 export async function isCalendarDraftingAvailable(clientId: string) {
   const client = await createClient();

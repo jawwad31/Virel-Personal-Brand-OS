@@ -1835,56 +1835,90 @@ export async function deletePost(
     }
   }
 
-  // Detach any calendar slot referencing this post so FK constraints on
-  // calendar_slots.post_id never block admin post deletion.
+  // Detach any calendar slots and source_usage rows referencing this post so FK
+  // constraints never block authorized admin post deletion.
   const admin = createAdminClient();
-  await admin
+
+  const { data: linkedSlots } = await admin
     .from("calendar_slots")
-    .update({ post_id: null, status: "reserved" })
+    .select("id, status, source_id")
     .eq("client_id", clientIdResult.data)
     .eq("post_id", postIdResult.data)
-    .eq("status", "drafted");
+    .returns<Array<{ id: string; status: string; source_id: string | null }>>();
+
+  for (const slot of linkedSlots ?? []) {
+    const nextStatus =
+      slot.status === "drafted"
+        ? slot.source_id
+          ? "reserved"
+          : "planned"
+        : slot.status;
+    await admin
+      .from("calendar_slots")
+      .update({
+        post_id: null,
+        lease_token: null,
+        lease_expires_at: null,
+        status: nextStatus,
+      })
+      .eq("id", slot.id)
+      .eq("client_id", clientIdResult.data);
+  }
+
   await admin
-    .from("calendar_slots")
+    .from("source_usage")
     .update({ post_id: null })
     .eq("client_id", clientIdResult.data)
     .eq("post_id", postIdResult.data);
 
-  const { error: rpcError } = await supabase.rpc(
-    "delete_post_and_restore_idea",
-    {
-      p_client_id: clientIdResult.data,
-      p_post_id: postIdResult.data,
-    }
-  );
+  const { error: deleteError } = await admin
+    .from("posts")
+    .delete()
+    .eq("id", postIdResult.data)
+    .eq("client_id", clientIdResult.data);
 
-  if (rpcError) {
-    if (rpcError.code === "P0002") {
-      return {
-        ok: false,
-        code: "NOT_FOUND",
-        message: "Post not found.",
-      };
-    }
+  if (deleteError) {
+    console.error("[deletePost] Failed to delete post", {
+      code: deleteError.code,
+      message: deleteError.message,
+      postId: postIdResult.data,
+      clientId: clientIdResult.data,
+    });
     return {
       ok: false,
       code: "UNKNOWN_ERROR",
-      message: "Could not delete this post. Please try again.",
+      message: `Could not delete this post (${deleteError.code ?? "DB_ERROR"}). Please try again.`,
     };
   }
 
   let ideaRestored = false;
   if (post.content_idea_id) {
-    const { data: idea } = await supabase
-      .from("content_ideas")
-      .select("status")
-      .eq("id", post.content_idea_id)
+    const { data: otherPost } = await admin
+      .from("posts")
+      .select("id")
       .eq("client_id", clientIdResult.data)
+      .eq("content_idea_id", post.content_idea_id)
       .is("deleted_at", null)
-      .maybeSingle<{ status: string }>();
+      .limit(1)
+      .maybeSingle<{ id: string }>();
 
-    if (idea && idea.status === "ready") {
-      ideaRestored = true;
+    if (!otherPost) {
+      const { data: idea } = await admin
+        .from("content_ideas")
+        .select("status")
+        .eq("id", post.content_idea_id)
+        .eq("client_id", clientIdResult.data)
+        .is("deleted_at", null)
+        .maybeSingle<{ status: string }>();
+
+      if (idea && idea.status !== "archived") {
+        await admin
+          .from("content_ideas")
+          .update({ status: "ready" })
+          .eq("id", post.content_idea_id)
+          .eq("client_id", clientIdResult.data);
+        ideaRestored = true;
+      }
     }
   }
 
