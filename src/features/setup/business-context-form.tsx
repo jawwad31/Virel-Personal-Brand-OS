@@ -1137,13 +1137,14 @@ export function BusinessContextForm({
                 (Optional)
               </span>
             </label>
-            <Input
+            <Textarea
               id="designTypography"
               name="designTypography"
               defaultValue={context.visualDesignSystem.typography}
               readOnly={readOnly}
-              maxLength={800}
-              placeholder="e.g. Headlines: Montserrat Bold, Body: Inter Regular"
+              rows={3}
+              maxLength={4_000}
+              placeholder="e.g. Headlines: Montserrat Bold, Body: Inter Regular, Labels: JetBrains Mono"
             />
           </div>
 
@@ -1160,8 +1161,8 @@ export function BusinessContextForm({
                 name="designVisualAesthetic"
                 defaultValue={context.visualDesignSystem.visualAesthetic}
                 readOnly={readOnly}
-                rows={3}
-                maxLength={1_500}
+                rows={5}
+                maxLength={8_000}
                 placeholder="e.g. Editorial diagrams, crisp technical schematics, subtle dark matte surfaces, high whitespace."
               />
             </div>

@@ -111,9 +111,9 @@ export const visualDesignSystemSchema = z.object({
   neutralBackground: singleLine(40).default(""),
   colorPalette: singleLine(1_000).default(""),
   backgroundTheme: singleLine(600).default(""),
-  typography: singleLine(800).default(""),
-  visualAesthetic: multiLine(1_500).default(""),
-  avoidVisuals: multiLine(1_000).default(""),
+  typography: multiLine(4_000).default(""),
+  visualAesthetic: multiLine(8_000).default(""),
+  avoidVisuals: multiLine(4_000).default(""),
 });
 
 export type VisualDesignSystem = z.infer<typeof visualDesignSystemSchema>;
@@ -166,9 +166,9 @@ export const businessContextFormSchema = z.object({
   designSecondaryColor: singleLine(40).default(""),
   designAccentColor: singleLine(40).default(""),
   designNeutralBackground: singleLine(40).default(""),
-  designTypography: singleLine(800).default(""),
-  designVisualAesthetic: multiLine(1_500).default(""),
-  designAvoidVisuals: multiLine(1_000).default(""),
+  designTypography: multiLine(4_000).default(""),
+  designVisualAesthetic: multiLine(8_000).default(""),
+  designAvoidVisuals: multiLine(4_000).default(""),
 });
 
 export type BusinessContextFormInput = z.infer<typeof businessContextFormSchema>;
