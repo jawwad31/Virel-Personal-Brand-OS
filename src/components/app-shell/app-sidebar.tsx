@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { AccountMenu } from "./account-menu";
 import { AppNav } from "./app-nav";
 
@@ -18,7 +19,15 @@ export function AppSidebar({
 }) {
   return (
     <aside className="hidden w-[248px] shrink-0 flex-col border-r border-border-subtle bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
-      <div className="px-5 pb-4 pt-5">
+      <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
+        <Image
+          src="/virel-icon.png"
+          alt=""
+          width={28}
+          height={28}
+          unoptimized
+          className="h-7 w-7 shrink-0 rounded-lg"
+        />
         <span className="font-heading text-[24px] font-semibold leading-none tracking-[-0.018em] text-near-black">
           Virel
         </span>

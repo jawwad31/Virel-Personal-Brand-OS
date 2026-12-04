@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerUser } from "@/lib/supabase/session";
 import { getOAuthClient } from "@/lib/mcp/oauth";
@@ -76,13 +77,23 @@ export default async function OAuthAuthorizePage({
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-[480px] rounded-dialog border border-border-subtle bg-white p-8 shadow-md">
-        <div className="mb-6">
-          <p className="text-caption font-semibold uppercase tracking-wide text-link">
-            OAuth 2.1 · PKCE
-          </p>
-          <h1 className="mt-1 font-heading text-2xl font-semibold text-near-black">
-            Virel MCP Server
-          </h1>
+        <div className="mb-6 flex items-center gap-3">
+          <Image
+            src="/virel-icon.png"
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className="h-9 w-9 shrink-0 rounded-xl"
+          />
+          <div>
+            <p className="text-caption font-semibold uppercase tracking-wide text-link">
+              OAuth 2.1 · PKCE
+            </p>
+            <h1 className="mt-0.5 font-heading text-2xl font-semibold text-near-black">
+              Virel MCP Server
+            </h1>
+          </div>
         </div>
 
         <OAuthConsentClient

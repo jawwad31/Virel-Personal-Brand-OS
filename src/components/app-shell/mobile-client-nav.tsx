@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
@@ -34,9 +35,19 @@ export function MobileClientNav({
   return (
     <>
       <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 border-b border-border-subtle bg-white px-4 lg:hidden">
-        <div className="min-w-0">
-          <p className="font-heading text-body-lg font-semibold leading-tight text-near-black">Virel</p>
-          <p className="truncate text-caption text-muted-foreground">{clientName}</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Image
+            src="/virel-icon.png"
+            alt=""
+            width={28}
+            height={28}
+            unoptimized
+            className="h-7 w-7 shrink-0 rounded-lg"
+          />
+          <div className="min-w-0">
+            <p className="font-heading text-body-lg font-semibold leading-tight text-near-black">Virel</p>
+            <p className="truncate text-caption text-muted-foreground">{clientName}</p>
+          </div>
         </div>
         <Button
           ref={triggerButtonRef}
@@ -64,9 +75,19 @@ export function MobileClientNav({
             className="fixed inset-y-0 left-0 z-50 flex w-full max-w-[320px] flex-col gap-4 overflow-y-auto bg-white p-5 shadow-2xl lg:hidden"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="font-heading text-[24px] font-semibold leading-none tracking-[-0.018em] text-near-black">
-                Virel
-              </span>
+              <div className="flex items-center gap-2.5">
+                <Image
+                  src="/virel-icon.png"
+                  alt=""
+                  width={28}
+                  height={28}
+                  unoptimized
+                  className="h-7 w-7 shrink-0 rounded-lg"
+                />
+                <span className="font-heading text-[24px] font-semibold leading-none tracking-[-0.018em] text-near-black">
+                  Virel
+                </span>
+              </div>
               <Dialog.Close
                 ref={closeButtonRef}
                 type="button"
