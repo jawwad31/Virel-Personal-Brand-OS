@@ -15,6 +15,16 @@ Whenever a post benefits from a visual companion (`carousel`, `image`, or an ill
 
 ---
 
+## Visual Format Selection (`single_image` vs `carousel` vs `gif`)
+
+Judge the best visual format for every post and set `visualFormat` + `formatRationale`:
+- **`single_image` (Default):** Best for sharp contrarian insights, single comparisons, conceptual metaphors, or data stories that land in one glance.
+- **`carousel` (Multi-Slide, 6–10 slides):** Propose when the post teaches a multi-step playbook, structured framework, teardown, or checklist where each step deserves its own swipeable slide.
+  - When `visualFormat` is `"carousel"`, you **MUST** populate `carouselSlides` with **one complete, detailed, self-contained image generation prompt per slide** (Slide 1 Cover → Slides 2..N-1 Core Points → Final CTA Slide). Every slide prompt must share the exact same visual system, background atmosphere, typography, and brand hex codes so the deck looks unified, while specifying that slide's exact headline, visual focal element, and callouts. Put the Slide 1 Cover prompt in `prompt` as well.
+- **`gif` (Short Looping Animation — Use Sparingly):** Propose selectively (only ~15–20% of posts, never back-to-back) when motion genuinely explains the insight better than a static image — such as a before→after transition, a compounding loop, a live funnel flow, or a ranking flip. Write a self-contained looping animation/GIF prompt specifying start state, motion transition, end state, and smooth loop.
+
+---
+
 ## High-Impact Visual Archetypes to Match Reference Quality
 
 Choose the visual concept that best matches the post's core idea and the active Visual Reference cards:

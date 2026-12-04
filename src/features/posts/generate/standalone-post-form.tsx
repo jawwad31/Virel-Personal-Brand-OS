@@ -74,6 +74,7 @@ export function StandalonePostForm({
   const [takeaway, setTakeaway] = useState(initialContentBankSource?.suggestedTakeaway ?? "");
   const [pillar, setPillar] = useState("");
   const [postStructure, setPostStructure] = useState<"" | NonNullable<StandaloneBriefInput["postStructure"]>>("");
+  const [visualFormat, setVisualFormat] = useState<"" | NonNullable<StandaloneBriefInput["visualFormat"]>>("");
   const [contentGoal, setContentGoal] = useState<"" | NonNullable<StandaloneBriefInput["contentGoal"]>>("");
   const [ideaId, setIdeaId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -182,6 +183,7 @@ export function StandalonePostForm({
       primaryTakeaway: takeaway,
       contentPillar: pillar,
       ...(postStructure ? { postStructure } : {}),
+      ...(visualFormat ? { visualFormat } : {}),
       ...(contentGoal ? { contentGoal } : {}),
     };
 
@@ -440,6 +442,14 @@ export function StandalonePostForm({
                     {CONTENT_GOALS.map((goal) => (
                       <option key={goal} value={goal}>{CONTENT_GOAL_LABELS[goal]}</option>
                     ))}
+                  </Select>
+                </label>
+                <label className="flex flex-col gap-1 text-small font-medium">Graphic format
+                  <Select value={visualFormat} onChange={(event) => setVisualFormat(event.target.value as typeof visualFormat)}>
+                    <option value="">Auto (AI recommends)</option>
+                    <option value="single_image">Single image</option>
+                    <option value="carousel">Carousel (slide-by-slide prompts)</option>
+                    <option value="gif">Animated GIF</option>
                   </Select>
                 </label>
               </div>

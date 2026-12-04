@@ -11,6 +11,7 @@ export const LLM_ROLES = {
   planning: { prefix: "LLM_PLANNING" },
   content: { prefix: "LLM_CONTENT" },
   review: { prefix: "LLM_REVIEW" },
+  image: { prefix: "LLM_IMAGE" },
   // Newsletter stages follow the planning, content and review roles unless their own pair is set.
   newsletterPlan: { prefix: "LLM_NEWSLETTER_PLAN", fallback: "planning" },
   newsletterWrite: { prefix: "LLM_NEWSLETTER_WRITE", fallback: "content" },

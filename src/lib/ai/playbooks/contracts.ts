@@ -40,7 +40,20 @@ export const schedulingSuggestionSchema = z.object({
 
 export type SchedulingSuggestion = z.infer<typeof schedulingSuggestionSchema>;
 
+export const VISUAL_FORMATS = ["single_image", "carousel", "gif"] as const;
+export type VisualFormat = (typeof VISUAL_FORMATS)[number];
+
+export const carouselSlidePromptSchema = z.object({
+  slideNumber: z.number().int().min(1).max(12),
+  slideTitle: boundedString(160),
+  prompt: boundedString(3500),
+});
+
+export type CarouselSlidePrompt = z.infer<typeof carouselSlidePromptSchema>;
+
 export const graphicDesignBriefSchema = z.object({
+  visualFormat: z.enum(VISUAL_FORMATS).optional(),
+  formatRationale: boundedString(400).optional(),
   visualType: boundedString(120),
   dimensions: boundedString(120),
   scene: boundedString(1000),
@@ -49,9 +62,23 @@ export const graphicDesignBriefSchema = z.object({
   elements: z.array(boundedString(400)).min(1).max(10),
   palette: boundedString(400),
   prompt: boundedString(3500),
+  carouselSlides: z.array(carouselSlidePromptSchema).max(12).optional(),
 });
 
 export type GraphicDesignBrief = z.infer<typeof graphicDesignBriefSchema>;
+
+export const generatedGraphicRecordSchema = z.object({
+  id: z.string().uuid(),
+  prompt: z.string(),
+  model: z.string(),
+  storagePath: z.string(),
+  mimeType: z.string().default("image/png"),
+  slideNumber: z.number().int().min(1).max(12).nullable().optional(),
+  visualFormat: z.enum(VISUAL_FORMATS).optional(),
+  createdAt: z.string(),
+});
+
+export type GeneratedGraphicRecord = z.infer<typeof generatedGraphicRecordSchema>;
 
 export const generationPlanV2Schema = z
   .object({

@@ -51,6 +51,7 @@ export const standaloneBriefSchema = z.object({
   intendedReader: z.string().trim().max(500).default(""),
   primaryTakeaway: z.string().trim().max(700).default(""),
   contentPillar: z.string().trim().max(500).default(""),
+  visualFormat: z.enum(["single_image", "carousel", "gif"]).optional(),
 }).strict();
 
 export type StandaloneBriefInput = z.infer<typeof standaloneBriefSchema>;

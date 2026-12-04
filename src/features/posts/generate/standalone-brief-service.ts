@@ -334,10 +334,22 @@ export async function prepareStandaloneBrief(clientId: string, rawInput: unknown
       contentBankSource: directSource,
     } : {}),
   };
+  const visualFormatInstruction =
+    input.visualFormat === "carousel"
+      ? "Visual format override: carousel (generate 6-10 slide-by-slide detailed image prompts in carouselSlides, one complete prompt per slide, sharing one cohesive visual system)."
+      : input.visualFormat === "gif"
+        ? "Visual format override: gif (generate a detailed looping animated GIF prompt)."
+        : input.visualFormat === "single_image"
+          ? "Visual format override: single_image (generate one single-image graphic prompt)."
+          : "";
+  const combinedFounderDirection = [input.instructions.trim(), visualFormatInstruction]
+    .filter(Boolean)
+    .join("\n\n") || null;
+
   const inserted = await supabase.from("content_ideas").insert({
     id: ideaId, client_id: clientId, source_type: directSource?.ideaSourceType ?? "custom_upload",
     source_ids_json: directSource?.sourceIds ?? (document ? [document.id] : []), source_context: sourceContext,
-    angle: input.topic, founder_direction: input.instructions || null,
+    angle: input.topic, founder_direction: combinedFounderDirection,
     commercial_relevance: input.primaryTakeaway || null, content_pillar: input.contentPillar || null,
     intended_reader: input.intendedReader || null, primary_takeaway: input.primaryTakeaway || null,
     allocation_bucket: directSource?.sourceType === "content_resource"

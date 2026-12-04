@@ -2,14 +2,20 @@ import "server-only";
 
 import {
   formatRecommendationSchema,
+  generatedGraphicRecordSchema,
   graphicDesignBriefSchema,
   hookOptionSchema,
   schedulingSuggestionSchema,
   type FormatRecommendation,
+  type GeneratedGraphicRecord,
   type GraphicDesignBrief,
   type HookOption,
   type SchedulingSuggestion,
 } from "@/lib/ai/playbooks/contracts";
+import {
+  signGeneratedGraphics,
+  type GeneratedGraphicWithUrl,
+} from "./graphic-generation-service";
 import {
   CONTENT_GOALS,
   POST_STRUCTURES,
@@ -50,6 +56,7 @@ export type ReviewPost = {
   hookOptions?: HookOption[];
   schedulingSuggestion?: SchedulingSuggestion | null;
   graphicDesignBrief?: GraphicDesignBrief | null;
+  generatedGraphics?: GeneratedGraphicWithUrl[];
   checklistScore?: number | null;
   contentGoal?: ContentGoal | null;
   postStructure?: PostStructure | null;
@@ -388,6 +395,14 @@ export async function getReviewPost(
   const split = splitPost(row.final_post);
   const names = await actorNames([row.approved_by, row.last_edited_by]);
   const coldiq = parseColdIqArtifacts(row.qa_result, row.source_context_used);
+  const qaObj =
+    row.qa_result && typeof row.qa_result === "object" && !Array.isArray(row.qa_result)
+      ? (row.qa_result as Record<string, unknown>)
+      : null;
+  const rawGraphics = generatedGraphicRecordSchema.array().safeParse(qaObj?.generatedGraphics);
+  const generatedGraphics: GeneratedGraphicWithUrl[] = rawGraphics.success
+    ? await signGeneratedGraphics(rawGraphics.data as GeneratedGraphicRecord[])
+    : [];
 
   return {
     ok: true,
@@ -406,6 +421,7 @@ export async function getReviewPost(
         row.format_recommendation,
       ),
       ...coldiq,
+      generatedGraphics,
       qaWarnings: warningsFromQaResult(row.qa_result),
       sourceContextUsed: row.source_context_used,
       status: row.status,

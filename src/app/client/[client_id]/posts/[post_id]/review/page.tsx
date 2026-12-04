@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   CalendarClock,
   FileText,
-  Image as ImageIcon,
   Repeat,
   ShieldCheck,
 } from "lucide-react";
@@ -15,8 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { BeliefShiftDisplay } from "@/components/shared/belief-shift-display";
+import { AddToCalendarCard } from "@/features/posts/review/add-to-calendar-card";
+import { getPostCalendarRecommendations } from "@/features/posts/review/calendar-slot-service";
+import { getDefaultImageModel } from "@/features/posts/review/graphic-generation-service";
+import { GraphicsGenerationCard } from "@/features/posts/review/graphics-generation-card";
 import { getReviewPost, type ReviewPostStatus } from "@/features/posts/review/queries";
-import { CopyPromptButton } from "@/features/posts/review/copy-prompt-button";
 import { PostDeleteButton } from "@/features/posts/review/post-delete-button";
 import { PostReviewWorkspace } from "@/features/posts/review/post-review-workspace";
 import {
@@ -29,10 +31,7 @@ import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
 import { breadcrumbLabel } from "@/lib/format/breadcrumb-label";
 import { formatUtcDate } from "@/lib/format/date";
 import { getServerUser } from "@/lib/supabase/session";
-import type {
-  GraphicDesignBrief,
-  SchedulingSuggestion,
-} from "@/lib/ai/playbooks/contracts";
+import type { SchedulingSuggestion } from "@/lib/ai/playbooks/contracts";
 import {
   QA_WARNING_LABELS,
   type QaWarningCode,
@@ -178,73 +177,6 @@ function RiskNotesCard({ value }: { value: string | null }) {
   );
 }
 
-function GraphicDesignBriefCard({
-  brief,
-}: {
-  brief?: GraphicDesignBrief | null;
-}) {
-  if (!brief) return null;
-
-  return (
-    <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
-          <h3 className="text-small font-semibold text-near-black">
-            Image prompt
-          </h3>
-        </div>
-        <CopyPromptButton text={brief.prompt} label="Copy prompt" />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Badge variant="outline">{brief.visualType}</Badge>
-        <Badge variant="neutral">{brief.dimensions}</Badge>
-      </div>
-      <div className="rounded-control border border-border-grey bg-soft-white p-3">
-        <p className="mb-1 text-caption font-medium text-muted-foreground">
-          Ready-to-paste image prompt
-        </p>
-        <p className="whitespace-pre-wrap break-words text-small leading-relaxed text-near-black">
-          {brief.prompt}
-        </p>
-      </div>
-      <details className="group">
-        <summary className="cursor-pointer text-caption font-medium text-secondary-dark">
-          Visual direction breakdown
-        </summary>
-        <dl className="mt-2 flex flex-col gap-2 text-caption text-muted-foreground">
-          <div>
-            <dt className="font-medium text-near-black">Scene</dt>
-            <dd>{brief.scene}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-near-black">Background</dt>
-            <dd>{brief.background}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-near-black">Typography</dt>
-            <dd>{brief.typography}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-near-black">Palette</dt>
-            <dd>{brief.palette}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-near-black">Elements</dt>
-            <dd>
-              <ul className="mt-1 list-disc pl-4">
-                {brief.elements.map((el, i) => (
-                  <li key={i}>{el}</li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        </dl>
-      </details>
-    </div>
-  );
-}
-
 function SchedulingGoldenHourCard({
   suggestion,
 }: {
@@ -323,18 +255,40 @@ export default async function PostReviewPage({
   const version = post.draftVersion ?? 1;
   const canDelete = canRoleManageWorkflowReview(access.role);
   const displayName = client.founderName ?? client.name;
+  const defaultImageModel = getDefaultImageModel();
+  const calendarRecsResult = await getPostCalendarRecommendations(clientId, post.id);
+  const calendarState = calendarRecsResult.ok
+    ? calendarRecsResult.data
+    : { alreadyScheduled: null, recommendations: [] };
 
-  const belowPreview =
-    post.schedulingSuggestion || post.buyerBeliefShift ? (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <SchedulingGoldenHourCard suggestion={post.schedulingSuggestion} />
-        <BuyerBeliefShiftCard value={post.buyerBeliefShift} />
-      </div>
-    ) : null;
+  const belowPreview = (
+    <div className="flex flex-col gap-4">
+      <AddToCalendarCard
+        clientId={clientId}
+        postId={post.id}
+        initialState={calendarState}
+        canSchedule={canRedraft || canReview}
+      />
+      {post.schedulingSuggestion || post.buyerBeliefShift ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <SchedulingGoldenHourCard suggestion={post.schedulingSuggestion} />
+          <BuyerBeliefShiftCard value={post.buyerBeliefShift} />
+        </div>
+      ) : null}
+    </div>
+  );
 
   const rightRailAfterHooks = (
     <>
-      <GraphicDesignBriefCard brief={post.graphicDesignBrief} />
+      <GraphicsGenerationCard
+        clientId={clientId}
+        postId={post.id}
+        brief={post.graphicDesignBrief}
+        initialGraphics={post.generatedGraphics ?? []}
+        defaultImageModel={defaultImageModel}
+        canGenerate={canRedraft || canReview}
+        canRedraft={canRedraft}
+      />
       {post.riskNotes || post.proofNotes ? (
         <div id="review-notes" tabIndex={-1} className="flex scroll-mt-20 flex-col gap-4">
           <RiskNotesCard value={post.riskNotes} />
