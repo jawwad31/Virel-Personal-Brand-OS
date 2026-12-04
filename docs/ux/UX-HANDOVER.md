@@ -4,7 +4,7 @@ Shared record for any coding tool working on this project (Claude Code, Antigrav
 Every finding goes here, including bugs that will not be fixed in this project.
 This file does not replace the canonical documents or `docs/handoffs/CURRENT.md`.
 
-Started: 2026-12-04. Current phase: **consolidated UI/UX refinement implemented and committed locally at the owner's request. Not pushed or deployed.** Last updated by: Claude Code, 2026-12-04.
+Started: 2026-12-04. Current phase: **consolidated UI/UX refinement implemented and pushed to `main` (`ed1cff1`) at the owner's request. Deployment not confirmed.** Last updated by: Claude Code, 2026-12-04.
 
 **Start at section 15** for what is now implemented and what is still open. Sections 1 to 14 are the audit as it was before implementation; where they disagree with section 15, section 15 is newer.
 
@@ -31,7 +31,7 @@ Started: 2026-12-04. Current phase: **consolidated UI/UX refinement implemented 
 | 2026-12-04 | Claude Code | UX-00 environment check. No code changes. |
 | 2026-12-04 | Claude Code | UX-01 read-only audit. No application code changed, nothing committed, pushed or deployed. No record created, changed or deleted by the audit. |
 | 2026-12-04 | Claude Code | Owner reviewed UX-01 and authorised UX-01B using the Avelune Collective workspace. Read-only audit of populated screens. No application code, record or setting changed; no AI call; nothing committed, pushed or deployed. Text typed into forms was never submitted. |
-| 2026-12-04 | Claude Code | Consolidated UI/UX refinement implemented on `main` from base `5b774c3`. Committed locally. No record created, changed or deleted; no AI call. See section 15. |
+| 2026-12-04 | Claude Code | Consolidated UI/UX refinement implemented on `main` from base `5b774c3`. Committed as `ed1cff1` and pushed. No record created, changed or deleted; no AI call. See section 15. |
 
 Things that did change on this machine:
 
@@ -478,7 +478,7 @@ Ready for design direction on Content Bank, Create post, post review, Posts and 
 
 ## 15. Implementation: consolidated refinement (2026-12-04)
 
-Base `5b774c3`, directly on `main`, committed locally. Classes: A presentation only, B behaviour-preserving UX. No Class C change was made. No migration, dependency, environment variable, API, server action, RLS, prompt, model, validation rule or default changed.
+Base `5b774c3`, directly on `main`, pushed as `ed1cff1`. Classes: A presentation only, B behaviour-preserving UX. No Class C change was made. No migration, dependency, environment variable, API, server action, RLS, prompt, model, validation rule or default changed.
 
 ### 15.1 Changes by module
 

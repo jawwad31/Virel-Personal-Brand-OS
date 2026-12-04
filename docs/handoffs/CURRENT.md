@@ -2,19 +2,20 @@
 
 Updated: 2026-12-04
 
-## UI/UX refinement committed locally (2026-12-04, Claude Code)
+## UI/UX refinement pushed to main (2026-12-04, Claude Code)
 
 - **For Antigravity:** read section 15 of [`docs/ux/UX-HANDOVER.md`](../ux/UX-HANDOVER.md) before touching any screen. It lists every change, file, open finding and deferred functional item.
-- Active editor: none once this commit is made. One tool at a time.
-- Phase: consolidated UI/UX refinement (presentation and behaviour-preserving UX only) complete and committed at Jawad's request. **Not pushed or deployed.**
-- Branch and baseline: `main`; one local commit on top of `5b774c3`, which equals `origin/main`.
+- Active editor: none. One tool at a time.
+- Phase: consolidated UI/UX refinement (presentation and behaviour-preserving UX only) complete, committed and pushed at Jawad's request. **Deployment not confirmed.**
+- Branch and baseline: `main`; the refinement is `ed1cff1` on top of `5b774c3`, followed by a documentation-only commit.
+- Repository: GitHub reports it was renamed to `jawwad31/Virel-Personal-Brand-OS`; the old address still forwards.
 - Still uncommitted, separate and untouched: `docs/content-resource-framework-type.md`, `resources/craft/linkedin-writing-guide.md`.
 - Migrations: none. Dependencies and environment variables: none added or changed.
 - Validation: lint, type check and build (isolated copy) pass; 653 of 654 tests pass, the failure being the known company delete script (BUG-01). Browser checks at 1280x800 and 375x812. Details and what was not verified: section 15.5.
 - Security remediation handoff: the root script with hardcoded test logins was removed (`f0c3d83`); Jawad reports the manual follow-up complete (not independently checked).
-- Deployment state: not checked.
-- Remaining: pushing when Jawad asks; the open and deferred items in sections 15.2 and 15.6.
-- Next command, only when Jawad asks: `git push origin main`.
+- Deployment state: unconfirmed. Right after the push GitHub showed no checks or deployment for `ed1cff1`; check the host's dashboard.
+- Remaining: confirm the deployment; check Create post with an eligible Content Bank entry and a real Settings save (neither was tested); the open and deferred items in sections 15.2 and 15.6.
+- Next command: `git pull --ff-only` before editing.
 
 ## UI/UX refinement project: audit (added 2026-12-04 by Claude Code)
 
