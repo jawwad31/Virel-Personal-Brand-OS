@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { canRoleContributeResearch } from "@/lib/access/roles";
 import type { ClientPermission, EffectiveClientRole } from "@/lib/access/roles";
 
 import { AppSidebar } from "./app-sidebar";
@@ -21,7 +20,10 @@ export function AppShell({
   postsNeedingYou: number;
   children: ReactNode;
 }) {
-  const showResearch = canRoleContributeResearch(role, permissions);
+  // Standalone Research tab is hidden while research is triaged in Content Bank -> AI Research.
+  const showResearch = false;
+  void role;
+  void permissions;
 
   return (
     <div className="lg:flex lg:min-h-screen">

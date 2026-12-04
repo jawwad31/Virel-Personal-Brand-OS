@@ -511,6 +511,17 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
         deliveryUrl: { type: "string" },
         deliveryInstructions: { type: "string" },
         commentGateApproved: { type: "boolean" },
+        entryType: {
+          type: "string",
+          enum: ["work_log", "ai_research"],
+          description:
+            "Use 'ai_research' when pushing Grokbot or ChatGPT research opportunities so they appear in Content Bank -> AI Research awaiting founder opinion or approval.",
+        },
+        sourceUrl: { type: "string", description: "Primary source URL for AI Research items" },
+        sourceSummary: { type: "string", description: "Concise verified summary of the source" },
+        centralArgument: { type: "string", description: "One sharp, defensible thesis statement" },
+        strategicRationale: { type: "string", description: "Pillar/funnel rationale and why it matters now" },
+        practicalValue: { type: "string", description: "Concrete operator checks or actions" },
       },
       required: ["category", "title"],
       additionalProperties: false,
@@ -520,18 +531,53 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
       const category = z.enum(CONTENT_BANK_CATEGORIES).parse(args.category);
       const title = z.string().trim().min(1).max(200).parse(args.title);
       const isResource = category === "lead_magnet";
+      const isAiResearch = args.entryType === "ai_research";
 
       if (isResource && !isAdmin(ctx)) {
         throw new Error("Only Account Admins can create Lead Magnet resources.");
       }
-      if (!isResource && !hasPermission(ctx, "founder_experience_manage")) {
+      if (!isResource && !hasPermission(ctx, "founder_experience_manage") && !hasPermission(ctx, "research_contribute")) {
         throw new Error("You lack permission to create Content Bank entries.");
       }
 
       const admin = createAdminClient();
-      const readiness = args.readiness === "draft" ? "draft" : "ready";
+      // AI Research pushed from Grokbot/ChatGPT defaults to 'draft' so Jawad can triage (Add Opinion or Approve) in Virel.
+      const readiness =
+        args.readiness === "ready"
+          ? "ready"
+          : args.readiness === "draft"
+            ? "draft"
+            : isAiResearch
+              ? "draft"
+              : "ready";
       const allowReuse = Boolean(args.allowReuse);
-      const rawNotes = typeof args.rawNotes === "string" ? args.rawNotes.trim().slice(0, 30_000) : null;
+
+      const structuredParts = [
+        typeof args.sourceUrl === "string" && args.sourceUrl.trim()
+          ? `Source URL: ${args.sourceUrl.trim()}`
+          : null,
+        typeof args.sourceSummary === "string" && args.sourceSummary.trim()
+          ? `## Source Summary\n${args.sourceSummary.trim()}`
+          : null,
+        typeof args.centralArgument === "string" && args.centralArgument.trim()
+          ? `## Central Argument\n${args.centralArgument.trim()}`
+          : null,
+        typeof args.strategicRationale === "string" && args.strategicRationale.trim()
+          ? `## Strategic Rationale\n${args.strategicRationale.trim()}`
+          : null,
+        typeof args.practicalValue === "string" && args.practicalValue.trim()
+          ? `## Practical Value\n${args.practicalValue.trim()}`
+          : null,
+      ].filter(Boolean);
+
+      const combinedNotes = [
+        ...structuredParts,
+        typeof args.rawNotes === "string" && args.rawNotes.trim() ? args.rawNotes.trim() : null,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 30_000);
+      const rawNotes = combinedNotes || null;
 
       if (isResource) {
         const keyword = typeof args.keyword === "string" && args.keyword.trim() ? args.keyword.trim() : "GUIDE";
@@ -563,29 +609,45 @@ export const VIREL_MCP_TOOLS: McpToolDefinition[] = [
 
       const whatHappened =
         (typeof args.whatHappened === "string" && args.whatHappened.trim()) ||
+        (typeof args.sourceSummary === "string" && args.sourceSummary.trim()) ||
         rawNotes ||
         title;
+      const takeaway =
+        (typeof args.takeaway === "string" && args.takeaway.trim()) ||
+        (typeof args.centralArgument === "string" && args.centralArgument.trim()) ||
+        null;
+      const whyItMatters =
+        (typeof args.whyItMatters === "string" && args.whyItMatters.trim()) ||
+        (typeof args.strategicRationale === "string" && args.strategicRationale.trim()) ||
+        null;
 
       const { data: inserted, error } = await admin
         .from("founder_experiences")
         .insert({
           client_id: ctx.clientId,
           category,
-          entry_type: "work_log",
+          entry_type: isAiResearch ? "trend_reaction" : "work_log",
+          ...(isAiResearch ? { reaction_type: "observation" } : {}),
           title,
           what_happened: whatHappened.slice(0, 4_000),
           what_was_learned: typeof args.whatWasLearned === "string" ? args.whatWasLearned.trim().slice(0, 4_000) : null,
-          why_it_matters: typeof args.whyItMatters === "string" ? args.whyItMatters.trim().slice(0, 4_000) : null,
-          takeaway: typeof args.takeaway === "string" ? args.takeaway.trim().slice(0, 2_000) : null,
+          why_it_matters: whyItMatters ? whyItMatters.slice(0, 4_000) : null,
+          takeaway: takeaway ? takeaway.slice(0, 2_000) : null,
           raw_notes: rawNotes,
           readiness,
           allow_reuse: allowReuse,
         })
-        .select("id, title")
+        .select("id, title, entry_type, readiness")
         .maybeSingle();
 
       if (error || !inserted) throw new Error("Could not save entry to Content Bank.");
-      return { id: inserted.id, sourceType: "founder_experience", title: inserted.title };
+      return {
+        id: inserted.id,
+        sourceType: "founder_experience",
+        entryType: isAiResearch ? "ai_research" : "work_log",
+        readiness: inserted.readiness,
+        title: inserted.title,
+      };
     },
   },
   {

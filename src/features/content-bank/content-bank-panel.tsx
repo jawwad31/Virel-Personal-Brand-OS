@@ -28,6 +28,7 @@ import {
 } from "./schemas";
 import { toggleAllowReuseAction, archiveContentBankEntryAction, deleteContentBankExperienceAction, loadContentBankUsageAction } from "./actions";
 import { ContentBankEntryForm } from "./content-bank-entry-form";
+import { AiResearchOpinionActions } from "./ai-research-opinion-panel";
 import { AddToCalendarDialog, type CalendarEntryChoice } from "@/features/calendar/add-to-calendar-dialog";
 import { getContentBankPostEligibility } from "./post-eligibility";
 
@@ -89,7 +90,7 @@ function entryType(entry: ContentBankEntry): Exclude<TypeTab, "all"> {
   return entry.sourceType === "content_resource" ? "resource" : entry.entryType === "trend_reaction" ? "trend" : "experience";
 }
 
-const TYPE_LABELS: Record<Exclude<TypeTab, "all">, string> = { experience: "Experience", trend: "Trend reaction", resource: "Resource" };
+const TYPE_LABELS: Record<Exclude<TypeTab, "all">, string> = { experience: "Experience", trend: "AI Research", resource: "Resource" };
 const TYPE_ICONS: Record<Exclude<TypeTab, "all">, LucideIcon> = { experience: Lightbulb, trend: TrendingUp, resource: FileText };
 
 /** Readiness choices: archived entries stay out of the list unless asked for. */
@@ -203,7 +204,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
       items={[
         { id: "all" as TypeTab, label: "All", count: matchingEntries.length },
         { id: "experience" as TypeTab, label: "Experiences", count: typeCount("experience") },
-        { id: "trend" as TypeTab, label: "Trend reactions", count: typeCount("trend") },
+        { id: "trend" as TypeTab, label: "AI Research", count: typeCount("trend") },
         { id: "resource" as TypeTab, label: "Resources", count: typeCount("resource") },
       ]}
       activeId={selectedType}
@@ -249,7 +250,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
             sourceId: entry.id,
             sourceType: entry.sourceType,
             title: entry.title,
-            typeLabel: isResource ? "Resource" : entry.entryType === "trend_reaction" ? "Trend reaction" : "Experience",
+            typeLabel: isResource ? "Resource" : entry.entryType === "trend_reaction" ? "AI Research" : "Experience",
             reuseLabel: entry.allowReuse ? "Reusable" : "Single-use",
           };
           const busy = isPending || editor !== null;
@@ -300,6 +301,15 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
               </Link> : null}
               <ActionMenu label={`More actions for ${entry.title}`} items={menuItems} />
             </div>
+            {type === "trend" && editable && entry.readiness !== "archived" ? (
+              <AiResearchOpinionActions
+                clientId={clientId}
+                entryId={entry.id}
+                title={entry.title}
+                readiness={entry.readiness}
+                hasOpinion={Boolean(entry.whatWasLearned && entry.whatWasLearned.trim().length > 0)}
+              />
+            ) : null}
             {expanded ? <div className="col-span-full flex flex-col gap-3 rounded-control bg-surface-sunken p-4">
               {calendarEligibility.eligible || available || (!resourceHidden && !busy) ? <div className="flex flex-wrap items-center gap-2">
                 {calendarEligibility.eligible ? <Button type="button" variant="outline" size="sm" disabled={Boolean(calendarReason)} onClick={() => setCalendarEntry(calendarChoice)}>
@@ -329,7 +339,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
                 <Detail label="Manual delivery instructions" value={entry.deliveryInstructions} />
               </> : <>
                 <Detail label="What happened / proof" value={entry.whatHappened} />
-                <Detail label={entry.entryType === "trend_reaction" ? "Your take" : "What was learned"} value={entry.whatWasLearned} />
+                <Detail label={entry.entryType === "trend_reaction" ? "Your opinion / take" : "What was learned"} value={entry.whatWasLearned} />
                 <Detail label="What changed" value={entry.whatChanged} />
                 <Detail label="Why it matters" value={entry.whyItMatters} />
                 <Detail label="Reaction type" value={entry.reactionType} />
@@ -370,7 +380,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
         deleteTarget?.sourceType === "content_resource"
           ? "Lead Magnet / Resource"
           : deleteTarget?.entryType === "trend_reaction"
-            ? "Trend Reaction"
+            ? "AI Research Entry"
             : "Content Bank Entry"
       }
       recordTitle={deleteTarget?.title ?? ""}
