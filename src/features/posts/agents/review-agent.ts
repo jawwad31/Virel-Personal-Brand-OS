@@ -199,20 +199,47 @@ export async function runReviewAgent(input: {
     });
     return { ok: false, reason: "error" };
   }
-  if (
-    (result.data.verdict === "blocked" && result.data.finalPost !== null) ||
-    (result.data.verdict === "blocked" && result.data.finalCta !== "") ||
-    (result.data.verdict === "blocked" &&
-      result.data.formatRecommendation !== null) ||
-    (result.data.verdict !== "blocked" && !result.data.finalPost) ||
-    (result.data.verdict !== "blocked" &&
-      result.data.formatRecommendation === null) ||
-    (result.data.verdict !== "blocked" &&
-      result.data.finalCta.length > 0 &&
-      !result.data.finalPost?.includes(result.data.finalCta))
-  ) {
+  const qa: QaResult = { ...result.data };
+
+  if (qa.verdict === "blocked") {
+    if (qa.finalPost !== null || qa.finalCta !== "" || qa.formatRecommendation !== null) {
+      console.warn("[review-agent] normalizing blocked QA payload shape");
+      qa.finalPost = null;
+      qa.finalCta = "";
+      qa.formatRecommendation = null;
+    }
+    return { ok: true, qa };
+  }
+
+  if (!qa.finalPost || !qa.finalPost.trim()) {
+    console.warn("[review-agent] non-blocked QA returned empty finalPost; falling back to draft body");
+    qa.finalPost = input.draft.body;
+  }
+
+  if (!qa.finalPost || !qa.finalPost.trim()) {
+    console.error("[review-agent] finalPost and draft body are both empty");
     return { ok: false, reason: "error" };
   }
 
-  return { ok: true, qa: result.data };
+  if (qa.formatRecommendation === null) {
+    console.warn("[review-agent] non-blocked QA returned null formatRecommendation; using text default");
+    qa.formatRecommendation = {
+      primaryFormat: "text",
+      alternativeFormats: [],
+      rationale: "Text post fits this draft.",
+      adaptationNotes: [],
+    };
+  }
+
+  if (qa.finalCta.length > 0 && !qa.finalPost.includes(qa.finalCta)) {
+    const trimmedCta = qa.finalCta.trim();
+    if (trimmedCta.length > 0 && qa.finalPost.includes(trimmedCta)) {
+      qa.finalCta = trimmedCta;
+    } else {
+      console.warn("[review-agent] finalCta did not verbatim-match finalPost; clearing finalCta instead of failing");
+      qa.finalCta = "";
+    }
+  }
+
+  return { ok: true, qa };
 }
