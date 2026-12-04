@@ -1752,7 +1752,7 @@ export async function redraftPostFromReview(
     isCommentGateEligible(admin, clientIdResult.data, post.id),
   ]);
   if (!businessContext) return NO_ACCESS;
-  if (!idea || idea.status !== "used") return IDEA_NOT_AVAILABLE;
+  if (!idea || !["ready", "used"].includes(idea.status)) return IDEA_NOT_AVAILABLE;
 
   const source = await loadSourceContext(admin, clientIdResult.data, idea);
   if (!source.ok) return source.failure;
@@ -1787,7 +1787,9 @@ export async function redraftPostFromReview(
       status: "review",
       edit_note: null,
       ...(generated.values.editorial ? {
-        allocation_bucket: generated.values.editorial.allocationBucket,
+        ...(generated.values.editorial.allocationBucket
+          ? { allocation_bucket: generated.values.editorial.allocationBucket }
+          : {}),
         post_type: generated.values.editorial.postType,
         funnel_stage: generated.values.editorial.funnelStage,
         intended_reader: generated.values.editorial.intendedReader ?? null,
@@ -1802,7 +1804,19 @@ export async function redraftPostFromReview(
     .select("id")
     .maybeSingle<{ id: string }>();
 
-  if (updateError || !updated) return GENERIC_FAILURE;
+  if (updateError || !updated) {
+    console.error("[redraftPostFromReview] posts update failed", {
+      postId: post.id,
+      code: updateError?.code,
+      message: updateError?.message,
+      details: updateError?.details,
+    });
+    return {
+      ok: false,
+      code: "UNKNOWN_ERROR",
+      message: `Could not save regenerated post (${updateError?.code ?? "NO_ROW"}). Please try again.`,
+    };
+  }
 
   await writeAuditLog({
     clientId: clientIdResult.data,
