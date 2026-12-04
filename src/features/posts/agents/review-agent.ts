@@ -130,6 +130,7 @@ export async function buildReviewPrompt(input: {
       "For pass or revised, return one ColdIQ formatRecommendation using ColdIQ format performance guidelines (carousel 2.5-3.5x reach, text-only for stories, native video 30-90s, poll sparingly, newsletter for deep dives, external links in first comment).",
       "EDITORIAL CRAFT RULES TO ENFORCE:",
       "- NEVER add or keep robotic meta-disclaimers inside the post copy (e.g. 'this is a proposed practice, not a proven playbook', 'none of this is a measured result', 'this is not a case study'). Strip any such disclaimer during revision while keeping natural practitioner framing ('Here's the check I'd run').",
+      "- NEVER add or keep self-undermining labels like 'illustrative', 'hypothetical', 'illustrative example', or 'for illustration only' in the post copy. Strip them cleanly while keeping the teaching scenario natural and authoritative.",
       "- If reacting to an article or third-party author, credit them ONCE cleanly near the start and remove repetitive name-drops later in the post.",
       "- Remove orphaned downward finger emojis (👇) on standalone Save or Follow CTAs; keep 👇 only when pointing readers into the comments.",
       "Return strict JSON only.",

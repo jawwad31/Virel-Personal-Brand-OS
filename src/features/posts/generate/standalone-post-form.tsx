@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,7 @@ export function StandalonePostForm({
   contentBankOptions?: Promise<StandaloneContentBankOption[] | null>;
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const requestId = useRef<string | null>(null);
   const inFlight = useRef(false);
   const [mode, setMode] = useState<"note" | "document" | "upload" | "content_bank">(
@@ -155,56 +157,90 @@ export function StandalonePostForm({
     setStep("saving");
     setElapsed(0);
     setPending(true);
-    let savedIdeaId = ideaId;
-    try {
-      if (!savedIdeaId) {
-        requestId.current ??= crypto.randomUUID();
-        const source: StandaloneBriefInput["source"] = mode === "note" ? { mode, notes }
-          : mode === "document" ? { mode, documentId }
-          : mode === "upload" ? { mode: "upload", ...file! }
-          : {
-              mode: "content_bank",
-              sourceId: bankSource!.id,
-              sourceType: bankSource!.sourceType,
-            };
-        const input: StandaloneBriefInput = {
-          requestId: requestId.current, source, topic, instructions,
-          intendedReader: reader, primaryTakeaway: takeaway, contentPillar: pillar,
-          ...(postStructure ? { postStructure } : {}),
-          ...(contentGoal ? { contentGoal } : {}),
-        };
-        const response = await fetch(`/api/client/${clientId}/posts/standalone`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
-        });
-        const payload = await response.json();
-        if (!payload.success || typeof payload.data?.ideaId !== "string") {
-          setError(payload.error?.message ?? "Could not save the brief. Please try again.");
-          return;
+    const currentIdeaId = ideaId;
+    const currentRequestId = requestId.current ?? crypto.randomUUID();
+    requestId.current = currentRequestId;
+
+    const source: StandaloneBriefInput["source"] =
+      mode === "note"
+        ? { mode, notes }
+        : mode === "document"
+          ? { mode, documentId }
+          : mode === "upload"
+            ? { mode: "upload", ...file! }
+            : {
+                mode: "content_bank",
+                sourceId: bankSource!.id,
+                sourceType: bankSource!.sourceType,
+              };
+    const input: StandaloneBriefInput = {
+      requestId: currentRequestId,
+      source,
+      topic,
+      instructions,
+      intendedReader: reader,
+      primaryTakeaway: takeaway,
+      contentPillar: pillar,
+      ...(postStructure ? { postStructure } : {}),
+      ...(contentGoal ? { contentGoal } : {}),
+    };
+
+    startTask({
+      id: `draft-post-${currentRequestId}`,
+      title: `Drafting post: ${(topic || "Untitled").slice(0, 48)}`,
+      detail: "Saving source and brief…",
+      run: async ({ update }) => {
+        let savedIdeaId = currentIdeaId;
+        try {
+          if (!savedIdeaId) {
+            const response = await fetch(`/api/client/${clientId}/posts/standalone`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(input),
+            });
+            const payload = await response.json();
+            if (!payload.success || typeof payload.data?.ideaId !== "string") {
+              const msg = payload.error?.message ?? "Could not save the brief. Please try again.";
+              setError(msg);
+              throw new Error(msg);
+            }
+            savedIdeaId = payload.data.ideaId;
+            setIdeaId(savedIdeaId);
+          }
+          setStep("writing");
+          update({ detail: "Planning, writing draft & running QA…" });
+          const response = await fetch(`/api/client/${clientId}/ideas/${savedIdeaId}/generate-post`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+          const payload = await response.json();
+          if (!payload.success || typeof payload.data?.postId !== "string") {
+            const msg = payload.error?.message ?? "Could not draft the saved brief.";
+            setError(msg);
+            setDraftStopped(true);
+            throw new Error(msg);
+          }
+          const reviewUrl = `/client/${clientId}/posts/${payload.data.postId}/review`;
+          router.push(reviewUrl);
+          router.refresh();
+          return {
+            detail: "Post drafted and ready for review.",
+            href: reviewUrl,
+            hrefLabel: "Review post",
+          };
+        } catch (err) {
+          if (!(err instanceof Error) || err.message === "Failed to fetch") {
+            setError("The connection was interrupted, so the result is not known.");
+            setDraftStopped(Boolean(savedIdeaId));
+          }
+          throw err;
+        } finally {
+          inFlight.current = false;
+          setPending(false);
         }
-        savedIdeaId = payload.data.ideaId;
-        setIdeaId(savedIdeaId);
-      }
-      setStep("writing");
-      // Reuse the normal, rate-limited planner/writer/reviewer and existing-post
-      // recovery. A failed paid stage leaves the same saved idea available.
-      const response = await fetch(`/api/client/${clientId}/ideas/${savedIdeaId}/generate-post`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-      });
-      const payload = await response.json();
-      if (!payload.success || typeof payload.data?.postId !== "string") {
-        setError(payload.error?.message ?? "Could not draft the saved brief.");
-        setDraftStopped(true);
-        return;
-      }
-      router.push(`/client/${clientId}/posts/${payload.data.postId}/review`);
-      router.refresh();
-    } catch {
-      setError("The connection was interrupted, so the result is not known.");
-      setDraftStopped(Boolean(savedIdeaId));
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
+      },
+    });
   }
 
   function editFields() {
@@ -234,8 +270,14 @@ export function StandalonePostForm({
               <span className={step === "writing" ? undefined : "text-muted-foreground"}>Writing the draft and running QA checks</span>
             </li>
           </ol>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken">
+            <div
+              className="h-full rounded-full bg-brand-purple transition-all duration-500"
+              style={{ width: `${Math.min(88, Math.round(15 + 73 * (1 - Math.exp(-elapsed / 20))))}%` }}
+            />
+          </div>
           <p className="text-caption text-muted-foreground">
-            Usually 20 to 60 seconds. Keep this page open: when the draft is ready you go straight to it for review.
+            Usually 20 to 60 seconds. You can safely navigate to other pages — drafting continues in the background dock at the bottom right.
           </p>
         </CardContent>
       </Card>

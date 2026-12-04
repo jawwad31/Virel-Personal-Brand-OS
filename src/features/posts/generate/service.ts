@@ -315,6 +315,7 @@ function toIdeaContext(
   row: ContentIdeaRow,
   generationPlan: GenerationPlanV2,
   editNote: string | null = null,
+  previousDraft: string | null = null,
 ): ContentAgentIdeaContext {
   return {
     id: row.id,
@@ -324,6 +325,7 @@ function toIdeaContext(
     commercialRelevance: row.commercial_relevance,
     founderDirection: row.founder_direction,
     editNote,
+    previousDraft,
     generationPlan,
   };
 }
@@ -1024,6 +1026,7 @@ export async function produceReviewedPost(input: {
   resources: PlanningResource[];
   commentGateEligible: boolean;
   editNote?: string | null;
+  previousDraft?: string | null;
   /** Calendar jobs recheck their current lease/permissions before paid stages. */
   shouldContinue?: () => Promise<boolean>;
 }): Promise<
@@ -1191,6 +1194,7 @@ export async function produceReviewedPost(input: {
     input.idea,
     generationPlan,
     input.editNote ?? null,
+    input.previousDraft ?? null,
   );
   const selectedResource = selectedResourceForPlan(
     input.resources,
@@ -1695,6 +1699,7 @@ export async function generatePostFromIdea(
 export async function redraftPostFromReview(
   clientId: string,
   postId: string,
+  editNoteOverride?: string,
 ): Promise<ServiceResult<GeneratePostData>> {
   const { user } = await getServerUser();
   if (!user) return AUTH_REQUIRED;
@@ -1712,7 +1717,7 @@ export async function redraftPostFromReview(
   const admin = createAdminClient();
   const { data: post, error: postError } = await admin
     .from("posts")
-    .select("id, content_idea_id, status, edit_note")
+    .select("id, content_idea_id, status, edit_note, final_post, draft_version")
     .eq("id", postIdResult.data)
     .eq("client_id", clientIdResult.data)
     .is("deleted_at", null)
@@ -1721,14 +1726,20 @@ export async function redraftPostFromReview(
       content_idea_id: string | null;
       status: string;
       edit_note: string | null;
+      final_post: string | null;
+      draft_version: number | null;
     }>();
+
+  const trimmedOverride =
+    typeof editNoteOverride === "string" ? editNoteOverride.trim().slice(0, 2000) : "";
+  const effectiveEditNote = trimmedOverride || (post?.edit_note ?? "").trim();
 
   if (
     postError ||
     !post ||
-    post.status !== "needs_edit" ||
+    !["review", "needs_edit", "approved"].includes(post.status) ||
     !post.content_idea_id ||
-    !post.edit_note
+    !effectiveEditNote
   ) {
     return IDEA_NOT_AVAILABLE;
   }
@@ -1754,12 +1765,13 @@ export async function redraftPostFromReview(
     sourceContext: source.sourceContext,
     resources,
     commentGateEligible,
-    editNote: post.edit_note,
+    editNote: effectiveEditNote,
+    previousDraft: post.final_post,
   });
   if (!generated.ok) return generated.failure;
 
-  const supabase = await createClient();
-  const { data: updated, error: updateError } = await supabase
+  const nextVersion = (post.draft_version ?? 1) + 1;
+  const { data: updated, error: updateError } = await admin
     .from("posts")
     .update({
       final_post: generated.values.finalPost,
@@ -1770,6 +1782,8 @@ export async function redraftPostFromReview(
       qa_result: generated.values.qaResult,
       format_recommendation: generated.values.formatRecommendation,
       source_context_used: generated.values.sourceContextUsed,
+      draft_version: nextVersion,
+      approved_draft_version: null,
       status: "review",
       edit_note: null,
       ...(generated.values.editorial ? {
@@ -1784,7 +1798,6 @@ export async function redraftPostFromReview(
     })
     .eq("id", post.id)
     .eq("client_id", clientIdResult.data)
-    .eq("status", "needs_edit")
     .is("deleted_at", null)
     .select("id")
     .maybeSingle<{ id: string }>();

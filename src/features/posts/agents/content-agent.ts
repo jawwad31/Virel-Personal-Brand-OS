@@ -67,6 +67,7 @@ export type ContentAgentIdeaContext = {
   commercialRelevance: string | null;
   founderDirection: string | null;
   editNote: string | null;
+  previousDraft?: string | null;
   generationPlan: GenerationPlanV2;
 };
 
@@ -235,6 +236,7 @@ export async function buildContentPrompt(input: {
         : "",
       "Keep factual integrity: never invent numbers, percentages, dollar figures, client results, or fake lived experiments absent from the selected source, Approved Evidence, or saved ICP. First-person opinions, commentary, and illustrative ColdIQ dialogue hooks are welcome.",
       "NEVER write robotic legal or epistemic disclaimers inside the post copy (e.g. 'this is a proposed practice, not a proven playbook', 'none of this is a measured result', 'this is just my interpretation'). Communicate proposed frameworks naturally through confident practitioner phrasing ('Here's the check I'd run', 'Here's how I'd structure it').",
+      "NO 'ILLUSTRATIVE' OR 'HYPOTHETICAL' LABELS: When using a teaching scenario, comparison, or illustrative figures to explain a mechanic (e.g. Campaign A vs. Campaign B), NEVER write the words 'illustrative', 'hypothetical', 'as an illustration', or 'this is a hypothetical example' inside the post copy. Calling an example hypothetical undermines practitioner authority — present the scenario cleanly and naturally without fabricating a fake client claim.",
       "ATTRIBUTION RULE: When reacting to an article, report, or third-party author, credit the author or publication ONCE cleanly near the start, then own the insight and practitioner framework in your own voice. Never repeat the author's name multiple times across the post.",
       "CTA EMOJI RULE: Never add a downward finger emoji (👇) unless the CTA explicitly points readers to the comments section (comment prompt, comment gate, link in comments, or continuation tease). Never put 👇 on a standalone save or follow CTA.",
       "Do not wrap non-dialogue paraphrased beliefs in quotation marks; use quotation marks only for verified evidence quotes or explicit ColdIQ dialogue lines (e.g. Founder: \"...\" / Me: \"...\").",
@@ -249,6 +251,9 @@ export async function buildContentPrompt(input: {
         : "",
       input.sourceContext.sourceType === "profile_led"
         ? "PROFILE-LED SOURCE: Teach from the founder's principles, frameworks, and point of view in first-person voice, without fabricating client case studies or invented metrics."
+        : "",
+      input.idea.previousDraft && input.idea.editNote
+        ? "REVISION MODE: `content_idea.previous_draft` contains the current written copy and `content_idea.edit_note` contains the founder's exact requested changes. Revise the existing draft directly to apply every requested change cleanly while keeping what already works and preserving all factual integrity rules."
         : "",
       "Return strict JSON only.",
     ]
@@ -294,6 +299,7 @@ export async function buildContentPrompt(input: {
         commercial_relevance: input.idea.commercialRelevance,
         founder_direction: input.idea.founderDirection,
         edit_note: input.idea.editNote,
+        ...(input.idea.previousDraft ? { previous_draft: input.idea.previousDraft } : {}),
       },
       generation_plan: input.idea.generationPlan,
       selected_source: input.sourceContext,

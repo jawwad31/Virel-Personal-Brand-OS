@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 
 import { AppShell } from "@/components/app-shell/app-shell";
+import { BackgroundTasksProvider } from "@/components/shared/background-tasks-provider";
 import { getClientShellAccess } from "@/lib/access/client-access";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,14 +30,16 @@ export default async function ClientLayout({
     .in("status", ["review", "needs_edit", "approved"]);
 
   return (
-    <AppShell
-      clientId={access.clientId}
-      clientName={access.clientName}
-      role={access.role}
-      permissions={access.permissions}
-      postsNeedingYou={count ?? 0}
-    >
-      {children}
-    </AppShell>
+    <BackgroundTasksProvider>
+      <AppShell
+        clientId={access.clientId}
+        clientName={access.clientName}
+        role={access.role}
+        permissions={access.permissions}
+        postsNeedingYou={count ?? 0}
+      >
+        {children}
+      </AppShell>
+    </BackgroundTasksProvider>
   );
 }

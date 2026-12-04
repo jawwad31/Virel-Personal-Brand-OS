@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Button } from "@/components/ui/button";
 import { DestructiveConfirmDialog } from "@/components/shared/destructive-confirm-dialog";
 import type { ReviewPost } from "./queries";
@@ -16,6 +17,7 @@ export function PostDeleteButton({
   redirectToPosts?: boolean;
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const [open, setOpen] = useState(false);
 
   const requiresTypedConfirmation =
@@ -40,27 +42,31 @@ export function PostDeleteButton({
         recordTitle={post.finalPost.substring(0, 40) + (post.finalPost.length > 40 ? "..." : "")}
         requiresTypedConfirmation={requiresTypedConfirmation}
         onConfirm={async (confirmText) => {
-          const res = await fetch(`/api/client/${clientId}/posts/${post.id}`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ confirmDelete: confirmText }),
+          startTask({
+            id: `delete-post-${post.id}`,
+            title: "Deleting post",
+            detail: "Removing post and restoring linked calendar slot…",
+            run: async () => {
+              const res = await fetch(`/api/client/${clientId}/posts/${post.id}`, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ confirmDelete: confirmText }),
+              });
+              if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(data?.error?.message || "Failed to delete post.");
+              }
+              if (redirectToPosts) {
+                router.push(`/client/${clientId}/posts`);
+              } else {
+                router.refresh();
+              }
+              return { detail: "Post deleted." };
+            },
           });
-          if (!res.ok) {
-            const data = await res.json();
-            return {
-              ok: false,
-              error: data.error?.message || "Failed to delete post.",
-            };
-          }
           return { ok: true };
         }}
-        onSuccess={() => {
-          if (redirectToPosts) {
-            router.push(`/client/${clientId}/posts`);
-          } else {
-            router.refresh();
-          }
-        }}
+        onSuccess={() => {}}
       />
     </>
   );

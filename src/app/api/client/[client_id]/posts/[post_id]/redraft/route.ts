@@ -22,7 +22,17 @@ export async function POST(
   });
   if (rateLimited) return rateLimited;
 
-  const result = await redraftPostFromReview(clientId, postId);
+  let editNote: string | undefined;
+  try {
+    const body = (await request.json().catch(() => null)) as { editNote?: unknown } | null;
+    if (body && typeof body.editNote === "string" && body.editNote.trim()) {
+      editNote = body.editNote.trim();
+    }
+  } catch {
+    // Empty body is valid when redrafting from an existing saved edit_note.
+  }
+
+  const result = await redraftPostFromReview(clientId, postId, editNote);
   if (!result.ok) {
     return apiFailure(
       result.code,

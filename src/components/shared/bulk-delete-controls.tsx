@@ -4,6 +4,7 @@ import * as React from "react";
 import { CircleCheck, CircleX, ListChecks, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { DestructiveConfirmDialog } from "@/components/shared/destructive-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -140,6 +141,7 @@ export function BulkDeleteControls({
   articleStatusActions?: boolean;
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const masterCheckboxRef = React.useRef<HTMLInputElement>(null);
   const latestOutcome = React.useRef<BatchDeleteResult | null>(null);
   const [pendingIds, setPendingIds] = React.useState<string[]>([]);
@@ -375,73 +377,62 @@ export function BulkDeleteControls({
         confirmLabel="Delete selected"
         pendingLabel="Deleting selected..."
         onConfirm={async () => {
-          try {
-            const response = await fetch(
-              `/api/client/${encodeURIComponent(clientId)}/batch-delete`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  entityType,
-                  ids: pendingIds,
-                  confirmDelete: "DELETE",
-                }),
-              },
-            );
-            const payload = (await response.json().catch(() => null)) as
-              | {
-                  data?: unknown;
-                  error?: { message?: string } | null;
-                }
-              | null;
+          const idsToDelete = [...pendingIds];
+          startTask({
+            id: `batch-delete-${entityType}-${Date.now()}`,
+            title: `Deleting ${idsToDelete.length} ${idsToDelete.length === 1 ? recordLabel : pluralLabel}`,
+            detail: "Removing selected records…",
+            run: async () => {
+              const response = await fetch(
+                `/api/client/${encodeURIComponent(clientId)}/batch-delete`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    entityType,
+                    ids: idsToDelete,
+                    confirmDelete: "DELETE",
+                  }),
+                },
+              );
+              const payload = (await response.json().catch(() => null)) as
+                | {
+                    data?: unknown;
+                    error?: { message?: string } | null;
+                  }
+                | null;
 
-            if (!response.ok) {
-              return {
-                ok: false,
-                error: payload?.error?.message ?? "Batch deletion failed.",
-              };
-            }
+              if (!response.ok) {
+                throw new Error(payload?.error?.message ?? "Batch deletion failed.");
+              }
 
-            const parsed = batchDeleteResultSchema.safeParse(payload?.data);
-            if (!parsed.success) {
-              return {
-                ok: false,
-                error: "The server returned an invalid batch result.",
-              };
-            }
+              const parsed = batchDeleteResultSchema.safeParse(payload?.data);
+              if (!parsed.success) {
+                throw new Error("The server returned an invalid batch result.");
+              }
 
-            latestOutcome.current = parsed.data;
-            return { ok: true };
-          } catch {
-            return {
-              ok: false,
-              error: "The request could not reach the server.",
-            };
-          }
+              const outcome = parsed.data;
+              latestOutcome.current = outcome;
+              const failedIds = outcome.failures.map((failure) => failure.id);
+              selection.retain(failedIds);
+
+              if (outcome.failures.length === 0) {
+                const msg = `${outcome.deletedIds.length} ${
+                  outcome.deletedIds.length === 1 ? recordLabel : pluralLabel
+                } deleted.`;
+                setResultMessage({ tone: "success", text: msg });
+                router.refresh();
+                return { detail: msg };
+              }
+              const msg = `${outcome.deletedIds.length} deleted; ${outcome.failures.length} kept. ${failureSummary(outcome.failures)}`;
+              setResultMessage({ tone: "warning", text: msg });
+              router.refresh();
+              return { detail: msg };
+            },
+          });
+          return { ok: true };
         }}
-        onSuccess={() => {
-          const outcome = latestOutcome.current;
-          if (!outcome) return;
-
-          const failedIds = outcome.failures.map((failure) => failure.id);
-          selection.retain(failedIds);
-          if (outcome.failures.length === 0) {
-            setResultMessage({
-              tone: "success",
-              text: `${outcome.deletedIds.length} ${
-                outcome.deletedIds.length === 1 ? recordLabel : pluralLabel
-              } deleted.`,
-            });
-          } else {
-            setResultMessage({
-              tone: "warning",
-              text: `${outcome.deletedIds.length} deleted; ${outcome.failures.length} kept. ${failureSummary(
-                outcome.failures,
-              )}`,
-            });
-          }
-          router.refresh();
-        }}
+        onSuccess={() => {}}
         />
       ) : null}
     </div>

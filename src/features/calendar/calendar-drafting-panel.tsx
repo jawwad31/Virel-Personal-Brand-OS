@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -18,6 +19,7 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
   initialJob: DraftJobSummary | null; enabled: boolean; canCancelOthers: boolean;
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const [selected, setSelected] = useState<string[]>([]);
   const [briefs, setBriefs] = useState<Record<string, DraftBrief>>({});
   const [jobOverride, setJob] = useState<DraftJobSummary | null>(null);
@@ -41,29 +43,65 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
     setBriefs(current => ({ ...current, [slot.id]: { ...briefFor(slot), ...patch } }));
   }
 
-  async function pump(jobId: string) {
-    running.current = true; setBusy(true); setNotice("Drafting one selected slot at a time…");
-    try {
-      // A job contains at most ten slots. No automatic retry of a failed slot.
-      for (let step = 0; step <= MAX_DRAFT_BATCH_SIZE && running.current; step++) {
-        const result = await pumpCalendarDraftBatchAction(clientId, jobId);
-        if (!result.ok) { setNotice(result.message); break; }
-        if (result.data.job) setJob(result.data.job);
-        router.refresh();
-        if (result.data.step === "done" || result.data.job?.status !== "active") {
-          setNotice(result.data.job?.status === "cancelled"
-            ? "Batch cancelled. Saved drafts are kept; unfinished reservations were released."
-            : "Batch finished. Saved drafts are ready for human review; failed slots can be retried."); break;
+  async function pump(jobId: string, expectedTotal?: number) {
+    running.current = true; setBusy(true); setNotice("Drafting in the background — you can navigate to other screens while slots finish.");
+    startTask({
+      id: `calendar-draft-${jobId}`,
+      title: `Drafting calendar posts${expectedTotal ? ` (${expectedTotal})` : ""}`,
+      detail: "Drafting slot 1…",
+      href: `/client/${clientId}/posts`,
+      hrefLabel: "View drafted posts",
+      run: async ({ update }) => {
+        try {
+          let lastJob: DraftJobSummary | null = null;
+          for (let step = 0; step <= MAX_DRAFT_BATCH_SIZE; step++) {
+            const result = await pumpCalendarDraftBatchAction(clientId, jobId);
+            if (!result.ok) {
+              setNotice(result.message);
+              throw new Error(result.message);
+            }
+            if (result.data.job) {
+              lastJob = result.data.job;
+              setJob(result.data.job);
+              const doneCount = result.data.job.saved + result.data.job.failed;
+              const pct = result.data.job.total > 0 ? Math.round((doneCount / result.data.job.total) * 100) : 50;
+              update({
+                detail: `${result.data.job.saved}/${result.data.job.total} saved${result.data.job.failed ? `, ${result.data.job.failed} failed` : ""}…`,
+                progress: pct,
+              });
+            }
+            router.refresh();
+            if (result.data.step === "done" || result.data.job?.status !== "active") {
+              const summary = result.data.job?.status === "cancelled"
+                ? "Batch cancelled. Saved drafts are kept."
+                : `Finished: ${result.data.job?.saved ?? 0}/${result.data.job?.total ?? expectedTotal ?? 0} posts drafted${result.data.job?.failed ? `, ${result.data.job.failed} failed` : ""}.`;
+              setNotice(summary);
+              return {
+                detail: summary,
+                href: `/client/${clientId}/posts`,
+                hrefLabel: "Review posts",
+              };
+            }
+            if (result.data.step === "busy") {
+              setNotice("An attempt is still running. Resume after it finishes.");
+              return { detail: "An attempt is still running in the background." };
+            }
+            if (result.data.step === "stopped") {
+              setNotice(DRAFT_ERROR_COPY.LEASE_LOST);
+              throw new Error(DRAFT_ERROR_COPY.LEASE_LOST);
+            }
+            if (!running.current) {
+              return { detail: `Paused (${lastJob?.saved ?? 0}/${lastJob?.total ?? expectedTotal ?? 0} saved).` };
+            }
+          }
+          return { detail: "Batch completed.", href: `/client/${clientId}/posts`, hrefLabel: "Review posts" };
+        } finally {
+          running.current = false;
+          setBusy(false);
+          router.refresh();
         }
-        if (result.data.step === "busy") {
-          setNotice("An attempt is still running. Resume after it finishes; interrupted attempts become available after their lease expires."); break;
-        }
-        if (result.data.step === "stopped") {
-          setNotice(DRAFT_ERROR_COPY.LEASE_LOST); break;
-        }
-      }
-    } catch { setNotice("The request was interrupted. Refresh and resume this batch; saved drafts are retained."); }
-    finally { running.current = false; setBusy(false); router.refresh(); }
+      },
+    });
   }
 
   async function start() {
@@ -79,7 +117,7 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
       });
       if (!result.ok) { setNotice(result.message); setBusy(false); router.refresh(); return; }
       requestKey.current = null; setSelected([]); router.refresh();
-      await pump(result.data.jobId);
+      await pump(result.data.jobId, chosen.length);
     } catch { setBusy(false); setNotice("The request was interrupted. Refresh to check for an existing batch before retrying."); }
   }
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ export function OutlineScreen({
   canDraft: boolean;
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const [sections, setSections] = useState<Section[]>(payload.sections);
   const [plan, setPlan] = useState<Plan | undefined>(payload.plan);
   const [dirty, setDirty] = useState(false);
@@ -170,47 +172,62 @@ export function OutlineScreen({
       setMessage("Outline saved.");
       router.refresh();
     });
-  /** Save any edits, confirm the outline, then write and check the edition in one go. */
-  const confirmAndDraft = () =>
-    work(async () => {
-      let revision = edition.revision;
-      if (dirty) {
-        setMessage("Saving the outline…");
-        const saved = await saveNewsletter(
+  /** Save any edits, confirm the outline, then write and check the edition in the background. */
+  const confirmAndDraft = () => {
+    setMessage("Drafting newsletter in the background — you can navigate to other screens while it finishes.");
+    const currentSnapshot = current();
+    const isDirty = dirty;
+    const isConfirmed = confirmed;
+    startTask({
+      id: `newsletter-draft-${edition.id}`,
+      title: `Drafting newsletter: ${(payload.title || "Edition").slice(0, 42)}`,
+      detail: "Confirming outline and writing edition…",
+      href: `/client/${clientId}/newsletter/${edition.id}`,
+      hrefLabel: "Open edition",
+      run: async ({ update }) => {
+        let revision = edition.revision;
+        if (isDirty) {
+          update({ detail: "Saving outline edits…" });
+          const saved = await saveNewsletter(
+            clientId,
+            edition.id,
+            revision,
+            crypto.randomUUID(),
+            currentSnapshot,
+            selections,
+          );
+          if (!saved.ok) throw new Error(saved.message);
+          revision = saved.revision;
+        }
+        if (!isConfirmed || isDirty) {
+          update({ detail: "Confirming outline…" });
+          const c = await transitionNewsletter(
+            clientId,
+            edition.id,
+            revision,
+            "confirm_outline",
+          );
+          if (!c.ok) throw new Error(c.message);
+          revision = c.revision;
+        }
+        update({ detail: "Writing edition and running QA…" });
+        const d = await generateNewsletter(
           clientId,
           edition.id,
           revision,
           crypto.randomUUID(),
-          current(),
-          selections,
+          "draft",
         );
-        if (!saved.ok) return fail(saved.message);
-        revision = saved.revision;
-      }
-      if (!confirmed || dirty) {
-        setMessage("Confirming the outline…");
-        const c = await transitionNewsletter(
-          clientId,
-          edition.id,
-          revision,
-          "confirm_outline",
-        );
-        if (!c.ok) return fail(c.message);
-        revision = c.revision;
-      }
-      setMessage(
-        "Writing the edition and checking it… this can take a minute or two.",
-      );
-      const d = await generateNewsletter(
-        clientId,
-        edition.id,
-        revision,
-        crypto.randomUUID(),
-        "draft",
-      );
-      if (!d.ok) return fail(d.message);
-      router.refresh();
+        if (!d.ok) throw new Error(d.message);
+        router.refresh();
+        return {
+          detail: "Newsletter draft ready for review.",
+          href: `/client/${clientId}/newsletter/${edition.id}`,
+          hrefLabel: "Review newsletter",
+        };
+      },
     });
+  };
 
   const status = (
     <p role="status" aria-live="polite" className="text-small text-muted-foreground">
