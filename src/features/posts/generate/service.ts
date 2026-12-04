@@ -1066,7 +1066,6 @@ export async function produceReviewedPost(input: {
     sourceMode: input.idea.source_type,
   });
 
-  const supabase = await createClient();
   let generationPlan: GenerationPlanV2;
 
   const adminForContext = createAdminClient();
@@ -1130,12 +1129,22 @@ export async function produceReviewedPost(input: {
         replanResult.generationPlan,
         strategyOverrides,
       );
-    } catch {
+    } catch (err) {
+      console.error("[produceReviewedPost] applyStrategyOverrides failed", {
+        ideaId: input.idea.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return { ok: false, failure: GENERIC_FAILURE };
     }
-    if (
-      validatePlanAgainstCompatibility(generationPlan, compatibility).length > 0
-    ) {
+    const postOverrideCompatIssues = validatePlanAgainstCompatibility(
+      generationPlan,
+      compatibility,
+    );
+    if (postOverrideCompatIssues.length > 0) {
+      console.error("[produceReviewedPost] post-override compatibility failed", {
+        ideaId: input.idea.id,
+        postOverrideCompatIssues,
+      });
       return { ok: false, failure: GENERIC_FAILURE };
     }
 
@@ -1146,7 +1155,7 @@ export async function produceReviewedPost(input: {
       } };
     }
 
-    const { data: updatedIdea, error: planUpdateError } = await supabase
+    const { data: updatedIdea, error: planUpdateError } = await adminForContext
       .from("content_ideas")
       .update({
         generation_plan: generationPlan,
@@ -1163,6 +1172,10 @@ export async function produceReviewedPost(input: {
       .maybeSingle<{ id: string }>();
 
     if (planUpdateError || !updatedIdea) {
+      console.error("[produceReviewedPost] content_ideas plan update failed", {
+        ideaId: input.idea.id,
+        error: planUpdateError?.message ?? "no row returned",
+      });
       return { ok: false, failure: GENERIC_FAILURE };
     }
   }

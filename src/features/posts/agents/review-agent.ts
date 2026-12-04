@@ -191,7 +191,13 @@ export async function runReviewAgent(input: {
     REVIEW_AGENT_FEATURE,
   );
 
-  if (!result.ok) return { ok: false, reason: "error" };
+  if (!result.ok) {
+    console.error("[review-agent] runReviewAgent LLM error", {
+      errorType: result.errorType,
+      model: config.model,
+    });
+    return { ok: false, reason: "error" };
+  }
   if (
     (result.data.verdict === "blocked" && result.data.finalPost !== null) ||
     (result.data.verdict === "blocked" && result.data.finalCta !== "") ||

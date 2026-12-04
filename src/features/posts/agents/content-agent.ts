@@ -347,7 +347,13 @@ export async function runContentAgent(input: {
     CONTENT_AGENT_FEATURE,
   );
 
-  if (!result.ok) return { ok: false, reason: "error" };
+  if (!result.ok) {
+    console.error("[content-agent] runContentAgent LLM error", {
+      errorType: result.errorType,
+      model: config.model,
+    });
+    return { ok: false, reason: "error" };
+  }
 
   return {
     ok: true,

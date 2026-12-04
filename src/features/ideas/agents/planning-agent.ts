@@ -389,16 +389,26 @@ export async function replanContentIdea(input: {
   );
 
   if (!result.ok) {
+    console.error("[planning-agent] replanContentIdea LLM error", {
+      errorType: result.errorType,
+      model: config.model,
+    });
     return { ok: false, reason: "error" };
   }
 
+  const compatIssues = validatePlanAgainstCompatibility(
+    result.data.generation_plan,
+    input.compatibility,
+  );
   if (
     result.data.generation_plan.sourceMode !== input.sourceContext.mode ||
-    validatePlanAgainstCompatibility(
-      result.data.generation_plan,
-      input.compatibility,
-    ).length > 0
+    compatIssues.length > 0
   ) {
+    console.error("[planning-agent] replanContentIdea rejected plan", {
+      returnedSourceMode: result.data.generation_plan.sourceMode,
+      expectedSourceMode: input.sourceContext.mode,
+      compatIssues,
+    });
     return { ok: false, reason: "error" };
   }
 
