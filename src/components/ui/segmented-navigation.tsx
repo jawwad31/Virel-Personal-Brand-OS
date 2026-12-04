@@ -1,6 +1,6 @@
 "use client";
 
-import type { ElementType } from "react";
+import type { ElementType, KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedNavigationItem<T extends string = string> {
@@ -27,10 +27,31 @@ export function SegmentedNavigation<T extends string = string>({
   onChange,
   className,
 }: SegmentedNavigationProps<T>) {
+  // One tab stop for the row; arrows, Home and End move between tabs. Enter or Space opens one.
+  const focusableId = items.some((item) => item.id === activeId) ? activeId : items[0]?.id;
+
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const index = tabs.indexOf(event.target as HTMLButtonElement);
+    if (index === -1) return;
+
+    const next = {
+      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+
+    event.preventDefault();
+    tabs[next].focus();
+  }
+
   return (
     <div
       role="tablist"
-      className={cn("flex flex-wrap items-center gap-x-6 border-b border-border-subtle", className)}
+      onKeyDown={moveFocus}
+      className={cn("flex flex-wrap items-center gap-x-4 border-b border-border-subtle sm:gap-x-6", className)}
     >
       {items.map((item) => {
         const isActive = item.id === activeId;
@@ -42,6 +63,7 @@ export function SegmentedNavigation<T extends string = string>({
             type="button"
             role="tab"
             aria-selected={isActive}
+            tabIndex={item.id === focusableId ? 0 : -1}
             onClick={() => onChange(item.id)}
             className={cn(
               "-mb-px inline-flex h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-px text-small transition-colors duration-[140ms] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",

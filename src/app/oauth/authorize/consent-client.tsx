@@ -157,7 +157,7 @@ export function OAuthConsentClient({
     <div className="flex flex-col gap-5">
       <div className="rounded-control border border-brand-purple/25 bg-brand-purple/5 p-4">
         <div className="flex items-start gap-2.5">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-purple" />
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-link" />
           <div className="text-small">
             <p className="font-semibold text-near-black">
               {clientName} wants to connect to Virel MCP Server

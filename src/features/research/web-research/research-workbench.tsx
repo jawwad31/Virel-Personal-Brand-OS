@@ -259,18 +259,12 @@ export function ResearchWorkbench({
           : { title: "Research" })}
         description={
           openBriefing
-            ? "Research your saved prompt, review evidence, and select findings for content."
-            : "Web research: your saved prompt and live web search. Review the findings and save the ones you want to the Content Bank."
+            ? "Review the evidence and save the findings you want. Nothing is used until you choose it."
+            : "Run your saved prompts, review what they find, and save what you want to the Content Bank."
         }
         action={runNowAction}
       />
       {!openBriefing ? tabsSlot : null}
-      {openBriefing ? (
-        <p className="rounded-card border border-dashed border-border-grey bg-white px-4 py-3 text-small text-muted-foreground">
-          Research does not create posts or approvals. Nothing here is used
-          until you choose it.
-        </p>
-      ) : null}
       {!openBriefing ? promptsSlot : null}
       {!openBriefing && !promptsSlot && canManage && saved ? (
         <Card>
@@ -431,8 +425,8 @@ export function ResearchWorkbench({
             {openBriefing.summary &&
             /(?:Channel 3 collector|Lens mix:|Topics searched:)/.test(openBriefing.summary) ? (
               <div className="rounded-control border border-border-subtle bg-soft-white px-4 py-3 text-small text-near-black">
-                <p className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
-                  Channel 3 &amp; Run Notes
+                <p className="text-caption font-semibold text-muted-foreground">
+                  Run notes
                 </p>
                 <p className="mt-1 whitespace-pre-wrap">{openBriefing.summary}</p>
               </div>
@@ -531,6 +525,20 @@ export function ResearchWorkbench({
                 </div>
               </div>
             ) : null}
+            {openBriefing.findings.length > 2 ? (
+              <nav aria-label="Findings in this briefing" className="rounded-control bg-soft-white px-4 py-3">
+                <p className="text-small font-medium">{openBriefing.findings.length} findings</p>
+                <ol className="mt-1 list-decimal pl-5 text-small">
+                  {openBriefing.findings.map((finding) => (
+                    <li key={finding.id}>
+                      <a href={`#finding-${finding.id}`} className="inline-block break-words py-1 text-link hover:underline">
+                        {finding.title}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            ) : null}
             {openBriefing.findings.map((finding, index) => {
               const effectiveStatus =
                 actionStatusNow[finding.id] ?? finding.action_status ?? "pending";
@@ -539,7 +547,8 @@ export function ResearchWorkbench({
               return (
               <article
                 key={finding.id}
-                className="min-w-0 space-y-3 rounded-control border border-border-grey p-4"
+                id={`finding-${finding.id}`}
+                className="min-w-0 scroll-mt-20 space-y-3 rounded-control border border-border-grey p-4"
               >
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 space-y-1">
@@ -773,7 +782,7 @@ export function ResearchWorkbench({
                       {canSave || canManage ? (
                         <div className="space-y-1.5 border-t border-border-subtle pt-2.5">
                           <p className="text-caption font-medium text-muted-foreground">
-                            Opportunity actions (click to apply now, or queue for batch)
+                            Opportunity actions apply at once. Shift-click, or use the list, to queue them instead.
                           </p>
                           <div className="flex flex-wrap gap-1.5">
                             {OPPORTUNITY_ACTIONS.map((action) => {
@@ -848,7 +857,7 @@ export function ResearchWorkbench({
                                   return next;
                                 });
                               }}
-                              className="h-8 rounded-control border border-border-grey bg-white px-2 text-caption"
+                              className="h-[38px] rounded-control sm:h-[30px] border border-border-grey bg-white px-2 text-caption"
                             >
                               <option value="">Queue for batch…</option>
                               {OPPORTUNITY_ACTIONS.map((a) => (
@@ -928,7 +937,8 @@ export function ResearchWorkbench({
                           outcomes[briefing.outcome]}
                       </p>
                       <p className="text-caption text-muted-foreground">
-                        {createdAt} · {briefing.candidate_count} sources ·{" "}
+                        {createdAt} · {briefing.findings.length}{" "}
+                        {briefing.findings.length === 1 ? "finding" : "findings"} · {briefing.candidate_count} sources ·{" "}
                         {outcomes[briefing.outcome]}
                       </p>
                     </div>

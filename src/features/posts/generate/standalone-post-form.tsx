@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CONTENT_GOAL_LABELS,
@@ -15,6 +16,7 @@ import {
   POST_STRUCTURE_LABELS,
   POST_STRUCTURES,
 } from "@/lib/ai/playbooks/taxonomies";
+import { ContentBankPicker } from "./content-bank-picker";
 import { draftFailureCopy, formatElapsed, reuseNotice } from "./drafting-copy";
 import {
   STANDALONE_SOURCE_MAX_BYTES,
@@ -23,13 +25,11 @@ import {
   type StandaloneDocumentOption,
 } from "./standalone-brief-schema";
 
-const selectClass = "rounded-control border border-border-grey bg-white px-3 py-2 text-small";
-
 type Step = "saving" | "writing";
 
 /**
- * The Create post screen (wireframes a2, s7, s8). The source sits on top with a Change
- * link and its reuse notice, then the seven editable fields, then one Draft post button.
+ * The Create post screen (wireframes a2, s7, s8). The source sits on top (a note, a document,
+ * or a Content Bank entry chosen here or passed in the URL) with its reuse notice, then the seven editable fields, then one Draft post button.
  * Drafting is one request, so the progress view names only what is really known: the
  * brief is saved, then the draft is written and checked in a single step.
  */
@@ -42,6 +42,7 @@ export function StandalonePostForm({
   initialSourceError,
   draftBlockedReason,
   contentPillars = [],
+  contentBankOptions,
 }: {
   clientId: string;
   documents: StandaloneDocumentOption[];
@@ -52,6 +53,8 @@ export function StandalonePostForm({
   /** Set when the person cannot draft: the form stays visible and Draft post is disabled with this line. */
   draftBlockedReason: string | null;
   contentPillars?: string[];
+  /** Entries for choosing a source here. Absent when the entry came in the URL or drafting is blocked. */
+  contentBankOptions?: Promise<StandaloneContentBankOption[] | null>;
 }) {
   const router = useRouter();
   const requestId = useRef<string | null>(null);
@@ -77,7 +80,9 @@ export function StandalonePostForm({
   const [error, setError] = useState<string | null>(null);
   // True once the brief is saved but drafting did not finish (wireframe s7).
   const [draftStopped, setDraftStopped] = useState(false);
-  const sourceCanGenerate = mode !== "content_bank" || Boolean(initialContentBankSource?.eligible);
+  const [pickedSource, setPickedSource] = useState<StandaloneContentBankOption | null>(null);
+  const bankSource = initialContentBankSource ?? pickedSource;
+  const sourceCanGenerate = mode !== "content_bank" || Boolean(bankSource?.eligible);
   const blocked = draftBlockedReason !== null;
 
   useEffect(() => {
@@ -91,10 +96,22 @@ export function StandalonePostForm({
     setMode(nextMode);
     if (
       postStructure === "comment_gated_lead_magnet" &&
-      !(nextMode === "content_bank" && initialContentBankSource?.canOffer)
+      !(nextMode === "content_bank" && bankSource?.canOffer)
     ) {
       setPostStructure("");
     }
+    if (nextMode !== "content_bank") pickSource(null);
+  }
+
+  // Topic and takeaway start from the entry, but never replace words the person typed.
+  function pickSource(next: StandaloneContentBankOption | null) {
+    const previous = pickedSource;
+    const untouched = (value: string, prefill?: string) => !value.trim() || value === prefill;
+    if (untouched(topic, previous?.title)) setTopic(next?.title ?? "");
+    if (untouched(takeaway, previous?.suggestedTakeaway)) setTakeaway(next?.suggestedTakeaway ?? "");
+    if (postStructure === "comment_gated_lead_magnet" && !next?.canOffer) setPostStructure("");
+    setPickedSource(next);
+    setError(null);
   }
 
   async function readFile(selected?: File) {
@@ -126,8 +143,8 @@ export function StandalonePostForm({
       setError("Notes and instructions each support 4,000 characters. Use a document for a longer source; your text has not been shortened.");
       return;
     }
-    if (!ideaId && mode === "content_bank" && (!initialContentBankSource || !initialContentBankSource.eligible)) {
-      setError(initialContentBankSource?.eligibilityMessage ?? "Choose an eligible Content Bank entry.");
+    if (!ideaId && mode === "content_bank" && (!bankSource || !bankSource.eligible)) {
+      setError(bankSource?.eligibilityMessage ?? "Choose an eligible Content Bank entry.");
       return;
     }
     if (!ideaId && ((mode === "note" && !notes.trim()) || (mode === "document" && !documentId) || (mode === "upload" && !file))) {
@@ -147,8 +164,8 @@ export function StandalonePostForm({
           : mode === "upload" ? { mode: "upload", ...file! }
           : {
               mode: "content_bank",
-              sourceId: initialContentBankSource!.id,
-              sourceType: initialContentBankSource!.sourceType,
+              sourceId: bankSource!.id,
+              sourceType: bankSource!.sourceType,
             };
         const input: StandaloneBriefInput = {
           requestId: requestId.current, source, topic, instructions,
@@ -197,7 +214,7 @@ export function StandalonePostForm({
     setDraftStopped(false);
   }
 
-  const fromBank = mode === "content_bank" && Boolean(initialContentBankSource);
+  const fromBank = mode === "content_bank" && Boolean(bankSource);
 
   if (pending) {
     return (
@@ -262,57 +279,66 @@ export function StandalonePostForm({
 
             <section aria-labelledby="create-post-source" className="flex flex-col gap-3">
               <h2 id="create-post-source" className="text-card-title font-medium text-near-black">Source</h2>
-              {fromBank && initialContentBankSource ? (
+              {initialContentBankSource ? null : (
+                <Select aria-labelledby="create-post-source" value={mode} onChange={(event) => changeMode(event.target.value as typeof mode)}>
+                  <option value="note">Pasted note or transcript</option>
+                  {contentBankOptions ? <option value="content_bank">Content Bank entry</option> : null}
+                  <option value="document">Saved source document</option>
+                  {canUpload ? <option value="upload">Upload .md or .txt</option> : null}
+                </Select>
+              )}
+              {fromBank && bankSource ? (
                 <div className="flex flex-col gap-3 rounded-card border border-border-subtle bg-surface-sunken p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-caption text-muted-foreground">Content Bank entry</p>
-                      <p id="selected-content-bank-source" className="break-words text-body font-medium text-near-black">{initialContentBankSource.title}</p>
+                      <p id="selected-content-bank-source" className="break-words text-body font-medium text-near-black">{bankSource.title}</p>
                     </div>
-                    <Link href={`/client/${clientId}/content-bank`} className="inline-flex min-h-[38px] items-center text-small text-link underline sm:min-h-0">Change</Link>
+                    {initialContentBankSource ? (
+                      <Link href={`/client/${clientId}/content-bank`} className="inline-flex min-h-[38px] items-center text-small text-link underline sm:min-h-0">Change</Link>
+                    ) : (
+                      <button type="button" onClick={() => pickSource(null)} className="inline-flex min-h-[38px] items-center text-small text-link underline sm:min-h-0">Change</button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="accent-purple">{initialContentBankSource.sourceType === "content_resource" ? "Resource" : initialContentBankSource.entryType === "trend_reaction" ? "Trend reaction" : "Experience"}</Badge>
-                    <Badge variant="neutral">{initialContentBankSource.allowReuse ? "Reusable" : "Single-use"}</Badge>
-                    <Badge variant="neutral">{`${initialContentBankSource.usageStatus[0].toUpperCase()}${initialContentBankSource.usageStatus.slice(1)}`}</Badge>
-                    {initialContentBankSource.canOffer ? <Badge variant="success">Comment CTA approved</Badge> : null}
+                    <Badge variant="accent-purple">{bankSource.sourceType === "content_resource" ? "Resource" : bankSource.entryType === "trend_reaction" ? "Trend reaction" : "Experience"}</Badge>
+                    <Badge variant="neutral">{bankSource.allowReuse ? "Reusable" : "Single-use"}</Badge>
+                    <Badge variant="neutral">{`${bankSource.usageStatus[0].toUpperCase()}${bankSource.usageStatus.slice(1)}`}</Badge>
+                    {bankSource.canOffer ? <Badge variant="success">Comment CTA approved</Badge> : null}
                   </div>
-                  <p className="text-small text-muted-foreground">{reuseNotice(initialContentBankSource.allowReuse)}</p>
-                  {initialContentBankSource.details.length ? <details className="rounded-control border border-border-grey bg-white p-3">
+                  <p className="text-small text-muted-foreground">{reuseNotice(bankSource.allowReuse)}</p>
+                  {bankSource.details.length ? <details className="rounded-control border border-border-grey bg-white p-3">
                     <summary className="cursor-pointer text-small font-medium">Review source details</summary>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
-                      {initialContentBankSource.details.map((detail) => <div key={detail.label} className="min-w-0">
+                      {bankSource.details.map((detail) => <div key={detail.label} className="min-w-0">
                         <p className="text-caption font-medium text-muted-foreground">{detail.label}</p>
                         <p className="whitespace-pre-wrap break-words text-small">{detail.value}</p>
                       </div>)}
                     </div>
                   </details> : null}
-                  {!initialContentBankSource.eligible ? <p role="alert" className="text-small text-danger-strong">{initialContentBankSource.eligibilityMessage}</p> : null}
-                  {initialContentBankSource.sourceType === "content_resource" && !initialContentBankSource.canOffer ? <p className="text-caption text-muted-foreground">This resource can inform an educational post. A Resource offer remains unavailable until its comment CTA and delivery details are approved.</p> : null}
+                  {!bankSource.eligible ? <p role="alert" className="text-small text-danger-strong">{bankSource.eligibilityMessage}</p> : null}
+                  {bankSource.sourceType === "content_resource" && !bankSource.canOffer ? <p className="text-caption text-muted-foreground">This resource can inform an educational post. A Resource offer remains unavailable until its comment CTA and delivery details are approved.</p> : null}
                 </div>
               ) : <>
-                <label className="flex flex-col gap-1 text-small font-medium">
-                  Source
-                  <select value={mode} onChange={(event) => changeMode(event.target.value as typeof mode)} className={selectClass}>
-                    <option value="note">Pasted note or transcript</option>
-                    <option value="document">Saved source document</option>
-                    {canUpload ? <option value="upload">Upload .md or .txt</option> : null}
-                  </select>
-                </label>
-                <p className="text-caption text-muted-foreground">
+                {mode === "content_bank" && contentBankOptions ? (
+                  <Suspense fallback={<p role="status" className="text-small text-muted-foreground">Loading Content Bank entries...</p>}>
+                    <ContentBankPicker optionsPromise={contentBankOptions} onPick={pickSource} />
+                  </Suspense>
+                ) : null}
+                {contentBankOptions ? null : <p className="text-caption text-muted-foreground">
                   To write from an experience, trend reaction or resource, choose it in{" "}
                   <Link href={`/client/${clientId}/content-bank`} className="text-link underline">Content Bank</Link> and press Create post.
-                </p>
+                </p>}
                 {mode === "note" ? <label className="flex flex-col gap-1 text-small font-medium">
                   Source notes
                   <Textarea rows={6} value={notes} onChange={(event) => setNotes(event.target.value)} required placeholder="Paste what happened, what you learned, or the material this post should use." />
                   <span className="text-caption font-normal text-muted-foreground">{notes.length.toLocaleString()} / 4,000 characters. For longer sources, use a document.</span>
-                </label> : mode === "document" ? <label className="flex flex-col gap-1 text-small font-medium">
+                </label> : mode === "content_bank" ? null : mode === "document" ? <label className="flex flex-col gap-1 text-small font-medium">
                   Ready source document
-                  <select className={selectClass} value={documentId} onChange={(event) => setDocumentId(event.target.value)} required>
+                  <Select value={documentId} onChange={(event) => setDocumentId(event.target.value)} required>
                     <option value="">Choose a document</option>
                     {documents.map((doc) => <option key={doc.id} value={doc.id}>{doc.filename} (v{doc.version})</option>)}
-                  </select>
+                  </Select>
                   {documentsUnavailable ? <span role="alert" className="text-caption font-normal text-danger-strong">Source documents could not be loaded. Refresh the page, paste a note or upload a file.</span>
                     : !documents.length ? <span className="text-caption font-normal text-muted-foreground">No ready source documents. Paste a note or upload a file.</span> : null}
                 </label> : <div className="flex flex-col gap-2">
@@ -359,36 +385,37 @@ export function StandalonePostForm({
                   ) : null}
                 </label>
                 <label className="flex flex-col gap-1 text-small font-medium">Post template (ColdIQ)
-                  <select className={selectClass} value={postStructure} onChange={(event) => setPostStructure(event.target.value as typeof postStructure)}>
+                  <Select value={postStructure} onChange={(event) => setPostStructure(event.target.value as typeof postStructure)}>
                     <option value="">Auto</option>
-                    {POST_STRUCTURES.filter((structure) => structure !== "comment_gated_lead_magnet" || (mode === "content_bank" && initialContentBankSource?.canOffer)).map((structure) => (
+                    {POST_STRUCTURES.filter((structure) => structure !== "comment_gated_lead_magnet" || (mode === "content_bank" && bankSource?.canOffer)).map((structure) => (
                       <option key={structure} value={structure}>{POST_STRUCTURE_LABELS[structure]}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label className="flex flex-col gap-1 text-small font-medium">Content goal (ColdIQ)
-                  <select className={selectClass} value={contentGoal} onChange={(event) => setContentGoal(event.target.value as typeof contentGoal)}>
+                  <Select value={contentGoal} onChange={(event) => setContentGoal(event.target.value as typeof contentGoal)}>
                     <option value="">Auto</option>
                     {CONTENT_GOALS.map((goal) => (
                       <option key={goal} value={goal}>{CONTENT_GOAL_LABELS[goal]}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               </div>
               <p className="text-caption text-muted-foreground">
                 {fromBank ? "Topic and takeaway start from the entry. " : ""}Anything left blank or on Auto is chosen for you.
-                {mode !== "content_bank" || initialContentBankSource?.sourceType !== "content_resource" ? " For a lead magnet offer, select the approved resource in Content Bank." : ""}
+                {mode !== "content_bank" || bankSource?.sourceType !== "content_resource" ? " For a lead magnet offer, choose the approved resource as the source." : ""}
               </p>
             </section>
           </fieldset>
           {error ? <p role="alert" className="text-small text-danger-strong">{error}</p> : null}
-          <div className="flex flex-col gap-2">
+          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-2 rounded-b-card border-t border-border-subtle bg-white px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" variant="brand" disabled={readingFile || blocked || !sourceCanGenerate}>Draft post</Button>
               <Link href={`/client/${clientId}/posts`} className="inline-flex min-h-[38px] items-center text-small text-link underline sm:min-h-0">Cancel</Link>
+              <p className="text-caption text-muted-foreground sm:ml-auto">A person reviews and approves every draft before it is published by hand.</p>
             </div>
-            {blocked ? <p className="text-small text-muted-foreground">{draftBlockedReason}</p> : null}
-            <p className="text-caption text-muted-foreground">Drafting uses your configured AI models. A person still reviews and approves the draft before anything is published by hand.</p>
+            {blocked ? <p className="text-small text-muted-foreground">{draftBlockedReason}</p>
+              : !sourceCanGenerate ? <p className="text-small text-muted-foreground">{bankSource ? "The selected entry cannot be used. See the reason under Source." : "Choose a Content Bank entry to draft from."}</p> : null}
           </div>
         </form>
       </CardContent>

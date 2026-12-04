@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { ListError } from "@/components/ui/list-error";
@@ -6,6 +7,8 @@ import { ContentBankPanel } from "@/features/content-bank/content-bank-panel";
 import { getContentBankEntries } from "@/features/content-bank/queries";
 import { getServerUser } from "@/lib/supabase/session";
 import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
+
+export const metadata: Metadata = { title: "Content Bank" };
 
 export default async function ContentBankPage({
   params,

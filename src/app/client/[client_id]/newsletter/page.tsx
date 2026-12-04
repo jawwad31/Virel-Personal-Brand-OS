@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ListError } from "@/components/ui/list-error";
@@ -11,6 +12,8 @@ import {
 import { NewsletterPanel } from "@/features/newsletter/newsletter-panel";
 import { createClient } from "@/lib/supabase/server";
 import { getBusinessContext } from "@/features/posts/generate/service";
+
+export const metadata: Metadata = { title: "Newsletter" };
 
 export default async function NewsletterPage({
   params,
@@ -71,7 +74,7 @@ export default async function NewsletterPage({
   } else {
     return (
       <div className="space-y-4">
-        <PageHeader title="Newsletter" description="Weekly editions" />
+        <PageHeader title="Newsletter" />
         <ListError />
       </div>
     );

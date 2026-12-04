@@ -4,9 +4,9 @@ Shared record for any coding tool working on this project (Claude Code, Antigrav
 Every finding goes here, including bugs that will not be fixed in this project.
 This file does not replace the canonical documents or `docs/handoffs/CURRENT.md`.
 
-Started: 2026-12-04. Current phase: **UX-01B populated-screen audit complete, waiting for the owner's decisions**. UX-02 is not approved. Last updated by: Claude Code, 2026-12-04.
+Started: 2026-12-04. Current phase: **consolidated UI/UX refinement implemented and committed locally at the owner's request. Not pushed or deployed.** Last updated by: Claude Code, 2026-12-04.
 
-**Start at section 14** for the latest results. Where section 14 disagrees with an earlier section, section 14 is newer.
+**Start at section 15** for what is now implemented and what is still open. Sections 1 to 14 are the audit as it was before implementation; where they disagree with section 15, section 15 is newer.
 
 **This repository is public.** Do not add credentials, customer content, company data or security details to this file.
 
@@ -18,11 +18,11 @@ Started: 2026-12-04. Current phase: **UX-01B populated-screen audit complete, wa
 - One coding tool edits this checkout at a time.
 - The local app uses the live database. Do not create, change or delete records, and do not trigger paid AI actions.
 - Do not create a test company without explicit authorisation.
-- **No later phase is approved.** Nothing in this file is permission to implement.
+- The owner authorised one consolidated refinement (Class A and B) on 2026-12-04; section 15 records it. Open items and every Class C item still need approval.
 
 ## Contents
 
-1. Session log · 2. Readiness (UX-00) · 3. Tooling · 4. Bugs · 5. Issue register · 6. Journeys · 7. Copy cleanup · 8. Benchmarks · 9. Performance · 10. Functional Impact Register · 11. Roadmap and pilot · 12. Untested, test data and decisions · 13. Documentation discrepancies · 14. UX-01B results
+1. Session log · 2. Readiness (UX-00) · 3. Tooling · 4. Bugs · 5. Issue register · 6. Journeys · 7. Copy cleanup · 8. Benchmarks · 9. Performance · 10. Functional Impact Register · 11. Roadmap and pilot · 12. Untested, test data and decisions · 13. Documentation discrepancies · 14. UX-01B results · 15. Implementation
 
 ## 1. Session log (what changed)
 
@@ -31,6 +31,7 @@ Started: 2026-12-04. Current phase: **UX-01B populated-screen audit complete, wa
 | 2026-12-04 | Claude Code | UX-00 environment check. No code changes. |
 | 2026-12-04 | Claude Code | UX-01 read-only audit. No application code changed, nothing committed, pushed or deployed. No record created, changed or deleted by the audit. |
 | 2026-12-04 | Claude Code | Owner reviewed UX-01 and authorised UX-01B using the Avelune Collective workspace. Read-only audit of populated screens. No application code, record or setting changed; no AI call; nothing committed, pushed or deployed. Text typed into forms was never submitted. |
+| 2026-12-04 | Claude Code | Consolidated UI/UX refinement implemented on `main` from base `5b774c3`. Committed locally. No record created, changed or deleted; no AI call. See section 15. |
 
 Things that did change on this machine:
 
@@ -474,3 +475,96 @@ Recommendation: option 4 for the pilot only, if Avelune is a demonstration works
 ### 14.6 Readiness for UX-02
 
 Ready for design direction on Content Bank, Create post, post review, Posts and Calendar, from observed data. Not ready to finalise designs for eligible-source, resource, approved or published post, and newsletter reading states. UX-02 has not started and needs the owner's approval.
+
+## 15. Implementation: consolidated refinement (2026-12-04)
+
+Base `5b774c3`, directly on `main`, committed locally. Classes: A presentation only, B behaviour-preserving UX. No Class C change was made. No migration, dependency, environment variable, API, server action, RLS, prompt, model, validation rule or default changed.
+
+### 15.1 Changes by module
+
+| Module | Change | Class |
+|---|---|---|
+| Shell | "Skip to content" link. Phone header shows "Virel" and the company name instead of repeating the page title. Unique document titles. Tab rows move with arrow, Home and End keys. Breadcrumb headers keep the action beside the title on phones. Sign-in page uses the standard field and button shapes. | A/B |
+| Content Bank | Category filter restored. Category, readiness and usage filters moved above the list (same default values) with a count and "Clear filters"; tab counts follow them. Separate "No matching entries" state. Row title opens details. Denser rows. Unavailability reason on one line with "See usage". Details offer Add to Calendar, Use in newsletter and Edit with the same eligibility rules. Internal month-plan marker hidden on display only. Archive confirms in the app dialog with the same message. | A/B |
+| Create post | A Content Bank entry can be chosen on the form ("Content Bank entry" source), with search, eligible entries first and ineligible ones disabled with their existing reason. Typed text is kept; Topic and Takeaway are filled only when blank or untouched. Action bar sticky, with the reason beside a disabled button. Shorter helper copy; duplicate Source label removed. | B |
+| Post review | Risk notes then Proof notes lead the side column. Decision bar sticky at every width with "Check risk and proof notes". Reason shown for disabled decision states. Raw JSON replaced with labelled rows. One status wording. Duplicate version removed. | A/B |
+| Post editor | Text box grows with the text (up to 70% of the screen height). Save bar sticky. | A |
+| Posts | Filler description removed. View and status tab kept in the URL. "All posts" is a dense list with linked titles. | A/B |
+| Calendar | Legend includes the outcomes present. One "Generate month plan" on an empty month. Reason beside a disabled Replan. Two-line chips with full title on hover. "Draft posts" link to the drafting panel. Drafting slots named by date. Duplicate notice removed. | A/B |
+| Newsletter | Reason shown when "Draft edition" is disabled and on single-use sources. Chosen-source count. Content Bank link in the empty state. Sticky action bar. Plain placeholder and group labels. | A/B |
+| Research | Plain descriptions. "Research prompts". Findings jump list when there are more than two. Finding count on briefing rows. Clearer action helper text. Accessible archive button. | A/B |
+| Settings | Sticky save bar with an "Unsaved changes" marker (it never claims anything was saved). Long text fields size to their content. Repeated headings and descriptions removed. | A/B |
+| Forms | New shared `Select`. Cyan text on white replaced with the link colour. | A |
+| Design record | "UX standards (2026-12-04 refinement)" added to `design.md`; the older Advanced-link, phone decision-bar and loading-state lines corrected. | n/a |
+
+### 15.2 Findings: status now
+
+| Status | IDs |
+|---|---|
+| Fixed | BUG-07, 08, 09, 10 · CB-01, 02, 03, 05, 07, 12 · CP-01, 05 · PR-01, 04, 06, 12, 14 · CA-02, 07, 08 · NL-04 · ST-04 · GL-06 |
+| Partly | CB-09, 10, 11 (display only), 14 (filters still reset on reload) · CP-03 (required fields not marked), 04 ("(ColdIQ)" labels kept; existing tests assert them) · PR-05, 07, 09, 10, 11, 13 (notes are linked and reordered; approval is not gated) · CA-01, 03 (no path from a slot dialog), 06 · RS-01 (tab "Curated Sources (A/B/C)" and "Tiers" remain), 02, 05, 06 · NL-01 (link, no source search), 03 · ST-01 (no warning on leaving), 03 · GL-02, 03 (arrow keys, no tab panels), 04, 07 |
+| Open, safe to do later | CB-04, 06, 08 · CP-02 (needs approval as FIR-11), 06 · PR-02, 03 · CA-04, 09 · RS-03 · NL-02, 05 · ST-02 · GL-01 (legacy class names), 05 (44px phone targets) |
+| Left on purpose | RS-04: closing the New prompt form on Escape would discard typed input. |
+| Not fixed: functional | BUG-01, 02, 03, 04, 05, 06, 11, 12, 13, 14 |
+
+No "Overview" screen exists to refine: the route redirects to Posts.
+
+### 15.3 Files
+
+New: `src/components/ui/select.tsx`, `src/features/posts/generate/content-bank-picker.tsx`, `tests/create-post-source-picker.test.ts`.
+
+Changed: `design.md`, `docs/ux/UX-HANDOVER.md`, `docs/handoffs/CURRENT.md`, and under `src/`:
+- `app/`: `layout.tsx`, `login/page.tsx`, `no-access/page.tsx`, `clients/page.tsx`, `account/password/page.tsx`, `change-password/page.tsx`, `oauth/authorize/{page,consent-client}.tsx`
+- `app/client/[client_id]/`: `calendar/{page,loading}.tsx`, `content-bank/page.tsx`, `newsletter/{page,loading}.tsx`, `posts/{page,loading}.tsx`, `posts/new/page.tsx`, `posts/[post_id]/{edit,review}/page.tsx`, `research/{page,loading}.tsx`, `settings/{page,loading}.tsx`
+- `components/`: `app-shell/{app-shell,mobile-client-nav}.tsx`, `shared/destructive-confirm-dialog.tsx`, `ui/{page-header,segmented-navigation}.tsx`
+- `features/`: `auth/login-form.tsx`, `calendar/{calendar-drafting-panel,calendar-view,generate-month-plan-dialog}.tsx`, `content-bank/{content-bank-panel.tsx,schemas.ts}`, `newsletter/{new-edition,newsletter-list}.tsx`, `posts/{posts-landing,posts-view}.tsx`, `posts/generate/{standalone-post-form.tsx,standalone-source.ts}`, `posts/review/{post-editor,post-review-actions}.tsx`, `research/web-research/{prompt-manager-panel,research-workbench}.tsx`, `setup/{business-context-form,business-context-section}.tsx`
+
+Not part of this work and still uncommitted: `docs/content-resource-framework-type.md`, `resources/craft/linkedin-writing-guide.md`. Never stage `.claude/`, `supabase/.temp/` or the duplicate wireframe export.
+
+### 15.4 Design decisions and things to know
+
+- Filters above lists reverses the task T3 "Advanced" decision for Content Bank.
+- Create post opened without an entry in the URL now reads the Content Bank once per view (not awaited, so the form is not delayed) and sends entry details to that page, the same data the Content Bank page already sends the same user. Submit payload, eligibility and reservation are unchanged. A load failure shows a message in the picker.
+- The existing test for "points to Content Bank" now covers only the case where no picker is offered.
+- The picker was checked in a browser only with ineligible entries. Choosing an eligible entry is covered by neither a browser check nor a new test.
+- The phone decision bar on post review is 207px of an 812px screen, the same as before this work. Shortening it is a good next step.
+- Tools: the Frontend Design plugin was offered for installation but not enabled; its published guidance was read instead. Lighthouse, Chrome DevTools MCP and new product or component-library benchmarking were not run in this phase (section 8 is the earlier benchmark). The existing components and tokens were reused; no dependency was added.
+- A deliberate frontend performance change was not made, and performance was not re-measured. The server wait (section 9, FIR-06) is unchanged.
+
+### 15.5 Validation
+
+| Check | Result |
+|---|---|
+| `npm run lint` | Pass |
+| `npx tsc --noEmit` | Pass |
+| `npx vitest run` | 653 of 654 pass, 80 files. The one failure is BUG-01, the known baseline (before: 651 of 652; the 2 extra tests are new). No test was changed. |
+| `npm run build` | Pass, on an isolated copy (the working tree would regenerate a tracked file from the uncommitted writing guide) |
+| 1280x800 browser | Content Bank, Create post, post review, editor, Posts, Calendar, Newsletter new, Research, Settings checked; no console errors seen on the pages read |
+| 375x812 browser | No horizontal scrolling on Content Bank, Create post, post review, editor, Posts, Calendar, Newsletter new, Research, Settings |
+| Keyboard | Skip link is the first Tab stop; arrow keys move tab focus; Escape closes the archive dialog and returns focus; nothing was archived |
+| State | Posts tab and status survive a reload and switching views; Settings "Unsaved changes" appears after typing; nothing was saved |
+| Diff review | Complete for `src/`. It found two defects in this work, both fixed: the unsaved marker vanished after a failed save, and the Posts status tab could drift from the address |
+
+Not verified: the "Not saved" marker after a failed save (it needs a real save attempt), Lighthouse or Core Web Vitals after the change, screen reader, restricted-user views, approved or published posts, eligible sources, newsletter outline and read screens, any AI generation, the deployed site.
+
+Screenshots: `qa-artifacts/2026-12-04-refine/before/` and `after/` (gitignored, local only, content text masked).
+
+### 15.6 Deferred functional recommendations
+
+Each needs the owner's approval. Details are in sections 4 and 10.
+
+| Item | Affects | Risk | Recommended |
+|---|---|---|---|
+| BUG-02 category switch erases input | Entry form | Must not change which fields are saved per category | Keep typed values in form state |
+| BUG-03/04, FIR-07 silent truncation and overwrite on import | Content Bank capture | Changes import behaviour | Reject over-limit files; confirm before overwriting |
+| BUG-11/12, FIR-11 unsaved text lost | Create post, editor, Settings | Adds a prompt to navigation | Warn before leaving |
+| BUG-05/06 research message and dead button | Research | Touches permission messaging | Fix the final branch; point the button at the prompt manager |
+| BUG-14, FIR-10 newsletter reuse offered for a single-use entry | Newsletter | Must match the database rule | Apply the same rule to preselection |
+| BUG-13 usage link opens the wrong month | Content Bank | Low | Pass `?month=` |
+| BUG-01 company delete script | Admin script | Permanent deletion | Compare only uuid `client_id` columns, keep the safety net |
+| FIR-02 posts search and filters | Posts | Hidden items look missing | Client-side filter after approval |
+| FIR-04 click a day to add | Calendar | Changes the default date | Optional |
+| FIR-05 reuse and lead magnet filters | Content Bank | Low | Optional |
+| FIR-06 repeated user and access lookups | All signed-in pages | Security-sensitive | Profile, then cache per request with access tests |
+| FIR-01 Post type and Funnel stage | Create post | Changes generation inputs | Decide, then update `design.md` |
+| PR-13 approving without reading notes | Post review | Changes approval workflow | Leave as is unless the owner wants a gate |

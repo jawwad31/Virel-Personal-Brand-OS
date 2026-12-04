@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
@@ -44,6 +45,8 @@ function toChoice(entry: CandidateEntry): CalendarEntryChoice {
     reuseLabel: entry.allowReuse ? "Reusable" : "Single-use",
   };
 }
+
+export const metadata: Metadata = { title: "Calendar" };
 
 export default async function CalendarPage({
   params,
@@ -110,7 +113,6 @@ export default async function CalendarPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Calendar"
-        description="Entries reserved for a date. Add an entry from the Content Bank, or here, and pick the day to post it."
         action={
           <nav aria-label="Choose month" className="flex items-center gap-2">
             <Link
@@ -147,6 +149,7 @@ export default async function CalendarPage({
         calendar={calendar ? { id: calendar.id, planRevision: calendar.planRevision } : null}
         slots={slots}
         entries={entries}
+        draftingHref={calendar && canDraft ? "#draft-slots" : undefined}
       />
 
       {calendar && canDraft ? <CalendarDraftingPanel key={calendar.id}

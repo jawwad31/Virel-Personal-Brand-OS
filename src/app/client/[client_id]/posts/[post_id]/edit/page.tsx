@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, FileText } from "lucide-react";
@@ -10,6 +11,8 @@ import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
 import { canRoleReviewPosts } from "@/lib/access/roles";
 import { breadcrumbLabel } from "@/lib/format/breadcrumb-label";
 import { getServerUser } from "@/lib/supabase/session";
+
+export const metadata: Metadata = { title: "Edit post" };
 
 export default async function EditPostPage({
   params,

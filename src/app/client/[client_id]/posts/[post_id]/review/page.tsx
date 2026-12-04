@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -51,8 +52,8 @@ import {
 } from "@/lib/ai/playbooks/qa-warnings";
 
 const STATUS_LABELS: Record<ReviewPostStatus, string> = {
-  review: "Review",
-  needs_edit: "Needs Edit",
+  review: "Needs review",
+  needs_edit: "Edits requested",
   approved: "Approved",
   published: "Published",
   rejected: "Rejected",
@@ -83,17 +84,23 @@ const FORMAT_LABELS: Record<FormatRecommendation["primaryFormat"], string> = {
   newsletter: "Newsletter",
 };
 
-function compactJson(value: unknown): string | null {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.keys(value).length === 0
-  ) {
-    return null;
-  }
+const humanize = (key: string) => {
+  const words = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
-  return JSON.stringify(value, null, 2);
+/** The stored source context as labelled rows. Nested values stay as JSON so nothing is dropped. */
+function contextRows(value: unknown): { label: string; text: string; nested: boolean }[] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+
+  return Object.entries(value).map(([key, entry]) => {
+    const nested = typeof entry === "object" && entry !== null;
+    return {
+      label: humanize(key),
+      text: nested ? JSON.stringify(entry, null, 2) : String(entry ?? "None"),
+      nested,
+    };
+  });
 }
 
 function getInitials(name: string): string {
@@ -143,7 +150,7 @@ function BuyerBeliefShiftCard({ value }: { value: string | null }) {
       <div className="flex items-center gap-2">
         <Repeat aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
         <h3 className="text-small font-semibold text-secondary-dark">
-          Buyer Belief Shift
+          Buyer belief shift
         </h3>
       </div>
       <BeliefShiftDisplay value={value} />
@@ -171,7 +178,7 @@ function ProofNotesCard({ value }: { value: string | null }) {
     <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
       <div className="flex items-center gap-2">
         <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-success-strong" />
-        <h3 className="text-small font-semibold text-near-black">Proof Notes</h3>
+        <h3 className="text-small font-semibold text-near-black">Proof notes</h3>
       </div>
       <div className="flex flex-col gap-2">
         {sentences.map((sentence, index) => (
@@ -215,7 +222,7 @@ function RiskNotesCard({ value }: { value: string | null }) {
     <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
       <div className="flex items-center gap-2">
         <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-danger-strong" />
-        <h3 className="text-small font-semibold text-near-black">Risk Notes</h3>
+        <h3 className="text-small font-semibold text-near-black">Risk notes</h3>
       </div>
       <ul className="flex flex-col gap-2">
         {lines.map((line, index) => (
@@ -239,7 +246,7 @@ function CtaIntentCard({ value }: { value: string | null }) {
     <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-soft-white p-5">
       <div className="flex items-center gap-2">
         <Target aria-hidden="true" className="h-4 w-4 shrink-0 text-tertiary" />
-        <h3 className="text-small font-semibold text-tertiary">CTA Intent</h3>
+        <h3 className="text-small font-semibold text-tertiary">CTA intent</h3>
       </div>
       <div className="rounded-control border border-border-grey bg-white p-3">
         <p className="whitespace-pre-line break-words text-small text-near-black">
@@ -265,7 +272,7 @@ function FormatRecommendationCard({
           className="h-4 w-4 shrink-0 text-link"
         />
         <h3 className="text-small font-semibold text-secondary-dark">
-          Suggested Next Format
+          Suggested next format
         </h3>
       </div>
       <div>
@@ -309,7 +316,7 @@ function HookOptionsCard({ options }: { options?: HookOption[] }) {
       <div className="flex items-center gap-2">
         <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
         <h3 className="text-small font-semibold text-near-black">
-          Hook Options (ColdIQ)
+          Hook options
         </h3>
       </div>
       <ul className="flex flex-col gap-2.5">
@@ -320,7 +327,7 @@ function HookOptionsCard({ options }: { options?: HookOption[] }) {
           >
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <Badge variant="outline">
-                {option.formula.replace(/_/g, " ")}
+                {humanize(option.formula)}
               </Badge>
               <span className="font-mono text-caption text-muted-foreground">
                 {option.charCount} chars
@@ -349,7 +356,7 @@ function GraphicDesignBriefCard({
         <div className="flex items-center gap-2">
           <ImageIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
           <h3 className="text-small font-semibold text-near-black">
-            Graphic Design Brief Prompt
+            Image prompt
           </h3>
         </div>
         <CopyPromptButton text={brief.prompt} label="Copy prompt" />
@@ -380,7 +387,7 @@ function GraphicDesignBriefCard({
             <dd>{brief.background}</dd>
           </div>
           <div>
-            <dt className="font-medium text-near-black">Typography &amp; Font</dt>
+            <dt className="font-medium text-near-black">Typography</dt>
             <dd>{brief.typography}</dd>
           </div>
           <div>
@@ -415,7 +422,7 @@ function SchedulingGoldenHourCard({
       <div className="flex items-center gap-2">
         <CalendarClock aria-hidden="true" className="h-4 w-4 shrink-0 text-link" />
         <h3 className="text-small font-semibold text-near-black">
-          Posting Window &amp; Golden Hour
+          Posting window
         </h3>
       </div>
       <p className="text-small font-medium text-near-black">
@@ -429,6 +436,8 @@ function SchedulingGoldenHourCard({
     </div>
   );
 }
+
+export const metadata: Metadata = { title: "Review post" };
 
 export default async function PostReviewPage({
   params,
@@ -479,7 +488,7 @@ export default async function PostReviewPage({
   const canPublish = canRolePublishPosts(access.role, access.permissions);
   const version = post.draftVersion ?? 1;
   const canDelete = canRoleManageWorkflowReview(access.role);
-  const sourceContext = compactJson(post.sourceContextUsed);
+  const sourceContext = contextRows(post.sourceContextUsed);
   const displayName = client.founderName ?? client.name;
 
   return (
@@ -522,12 +531,9 @@ export default async function PostReviewPage({
             ) : null}
             {typeof post.checklistScore === "number" ? (
               <Badge variant="neutral">
-                ColdIQ {post.checklistScore}/13
+                Checklist {post.checklistScore}/13
               </Badge>
             ) : null}
-            <span className="text-caption font-mono text-muted-foreground">
-              v{version}
-            </span>
           </div>
           <p className="mt-1 text-small text-muted-foreground">
             Version {version}
@@ -593,6 +599,7 @@ export default async function PostReviewPage({
               version={version}
               canReview={canReview}
               canRedraft={canRedraft}
+              notesHref={post.proofNotes || post.riskNotes ? "#review-notes" : undefined}
             />
           )}
         </div>
@@ -628,8 +635,8 @@ export default async function PostReviewPage({
         <div className="flex min-w-0 flex-col gap-4">
           {post.editNote ? (
             <div className="rounded-control border border-warning/30 bg-warning/5 px-4 py-3">
-              <p className="text-caption font-medium uppercase tracking-wide text-warning-strong">
-                Current Edit Note
+              <p className="text-caption font-medium text-warning-strong">
+                Edit note
               </p>
               <p className="mt-1 whitespace-pre-line break-words text-small text-near-black">
                 {post.editNote}
@@ -637,36 +644,45 @@ export default async function PostReviewPage({
             </div>
           ) : null}
 
+          {post.proofNotes || post.riskNotes ? (
+            <div id="review-notes" tabIndex={-1} className="flex scroll-mt-20 flex-col gap-4">
+              <RiskNotesCard value={post.riskNotes} />
+              <ProofNotesCard value={post.proofNotes} />
+            </div>
+          ) : null}
           <HookOptionsCard options={post.hookOptions} />
           <GraphicDesignBriefCard brief={post.graphicDesignBrief} />
           <SchedulingGoldenHourCard suggestion={post.schedulingSuggestion} />
           <BuyerBeliefShiftCard value={post.buyerBeliefShift} />
-          <ProofNotesCard value={post.proofNotes} />
-          <RiskNotesCard value={post.riskNotes} />
           <CtaIntentCard value={post.ctaIntent} />
           <FormatRecommendationCard value={post.formatRecommendation} />
 
-          {sourceContext ? (
+          {sourceContext.length > 0 ? (
             <details className="group rounded-control border border-border-grey open:bg-soft-white/60">
-              <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-2 p-3 text-caption font-medium uppercase tracking-wide text-muted-foreground marker:content-none [&::-webkit-details-marker]:hidden">
-                <span>Source Context Used</span>
+              <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-2 p-3 text-small font-medium text-near-black marker:content-none [&::-webkit-details-marker]:hidden">
+                <span>Source context used</span>
                 <ChevronRight
                   aria-hidden="true"
                   className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90"
                 />
               </summary>
-              <div className="px-3 pb-3">
-                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-control bg-soft-white p-3 font-mono text-caption text-near-black">
-                  {sourceContext}
-                </pre>
-              </div>
+              <dl tabIndex={0} className="flex max-h-72 flex-col gap-2 overflow-auto px-3 pb-3 text-small">
+                {sourceContext.map((row) => (
+                  <div key={row.label} className="min-w-0">
+                    <dt className="text-caption font-medium text-muted-foreground">{row.label}</dt>
+                    <dd className={row.nested ? "whitespace-pre-wrap break-words font-mono text-caption text-near-black" : "whitespace-pre-wrap break-words text-near-black"}>
+                      {row.text}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </details>
           ) : null}
 
           <div className="flex flex-col gap-3 rounded-card border border-border-grey bg-white p-5">
             <div className="flex items-center gap-2">
               <Clock aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <h3 className="text-small font-semibold text-near-black">Post History</h3>
+              <h3 className="text-small font-semibold text-near-black">Post history</h3>
             </div>
             <div className="flex flex-col gap-2 font-mono text-caption text-muted-foreground">
               <div className="flex justify-between gap-3">

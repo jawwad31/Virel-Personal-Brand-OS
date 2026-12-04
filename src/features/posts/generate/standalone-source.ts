@@ -1,8 +1,8 @@
 import "server-only";
 
-import { getContentBankEntry } from "@/features/content-bank/queries";
+import { getContentBankEntries, getContentBankEntry } from "@/features/content-bank/queries";
 import { getContentBankPostEligibility } from "@/features/content-bank/post-eligibility";
-import { CONTENT_BANK_CATEGORY_LABELS, type ContentBankEntry } from "@/features/content-bank/schemas";
+import { CONTENT_BANK_CATEGORY_LABELS, displayNotes, type ContentBankEntry } from "@/features/content-bank/schemas";
 import { createClient } from "@/lib/supabase/server";
 
 import {
@@ -32,14 +32,14 @@ export function contentBankOption(entry: ContentBankEntry): StandaloneContentBan
         { label: "Comment keyword", value: entry.keyword },
         { label: "Delivery URL", value: entry.deliveryUrl },
         { label: "Manual delivery instructions", value: entry.deliveryInstructions },
-        { label: "Raw notes", value: entry.rawNotes },
+        { label: "Raw notes", value: displayNotes(entry.rawNotes) },
       ]
     : [
         { label: entry.entryType === "trend_reaction" ? "Your take" : "Takeaway", value: entry.takeaway ?? entry.whatWasLearned },
         { label: "What happened / proof", value: entry.whatHappened },
         { label: "What changed", value: entry.whatChanged },
         { label: "Why it matters", value: entry.whyItMatters },
-        { label: "Raw notes", value: entry.rawNotes },
+        { label: "Raw notes", value: displayNotes(entry.rawNotes) },
       ];
 
   return {
@@ -63,6 +63,21 @@ export function contentBankOption(entry: ContentBankEntry): StandaloneContentBan
         ? [{ label, value }]
         : []),
   };
+}
+
+/**
+ * Entries for the in-form picker. Never rejects: null means they could not be loaded.
+ * The same read the Content Bank page does; eligibility is checked again when drafting.
+ */
+export async function loadContentBankOptions(clientId: string): Promise<StandaloneContentBankOption[] | null> {
+  try {
+    const result = await getContentBankEntries(clientId);
+    return result.ok
+      ? result.entries.filter((entry) => entry.readiness !== "archived").map(contentBankOption)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export type StandaloneSources = {

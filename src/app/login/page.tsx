@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { resolveAuthenticatedDestination } from "@/lib/access/destination";
 import { getServerUser } from "@/lib/supabase/session";
 import { LoginForm } from "@/features/auth/login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
   const { user } = await getServerUser();

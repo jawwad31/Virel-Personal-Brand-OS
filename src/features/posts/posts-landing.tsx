@@ -18,14 +18,19 @@ export function PostsLanding({
   drafting,
   role,
   canReview,
+  initialView = "needs_you",
+  initialStatus,
 }: {
   clientId: string;
   posts: ReviewPost[];
   drafting: DraftingEntry[];
   role: EffectiveClientRole;
   canReview: boolean;
+  initialView?: View;
+  initialStatus?: string;
 }) {
-  const [view, setView] = useState<View>("needs_you");
+  const [view, setView] = useState<View>(initialView);
+  const [status, setStatus] = useState(initialStatus);
   const needsCount =
     posts.filter((post) => ["review", "needs_edit", "approved"].includes(post.status)).length +
     drafting.length;
@@ -38,13 +43,17 @@ export function PostsLanding({
           { id: "all" as View, label: "All posts", count: posts.length },
         ]}
         activeId={view}
-        onChange={setView}
+        onChange={(next) => {
+          setView(next);
+          // Kept in the address so Back returns to the same list.
+          window.history.replaceState(null, "", next === "all" ? `?view=all${status ? `&status=${status}` : ""}` : window.location.pathname);
+        }}
         className="self-start"
       />
       {view === "needs_you" ? (
         <NeedsYouPanel clientId={clientId} posts={posts} drafting={drafting} canReview={canReview} />
       ) : (
-        <PostsView clientId={clientId} posts={posts} role={role} />
+        <PostsView clientId={clientId} posts={posts} role={role} initialStatus={status} onStatusChange={setStatus} />
       )}
     </div>
   );

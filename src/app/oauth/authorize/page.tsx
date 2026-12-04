@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerUser } from "@/lib/supabase/session";
 import { getOAuthClient } from "@/lib/mcp/oauth";
@@ -6,6 +7,8 @@ import { OAuthConsentClient } from "./consent-client";
 function pickParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value : Array.isArray(value) ? (value[0] ?? "") : "";
 }
+
+export const metadata: Metadata = { title: "Authorize access" };
 
 export default async function OAuthAuthorizePage({
   searchParams,
@@ -74,7 +77,7 @@ export default async function OAuthAuthorizePage({
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-[480px] rounded-dialog border border-border-subtle bg-white p-8 shadow-md">
         <div className="mb-6">
-          <p className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+          <p className="text-caption font-semibold uppercase tracking-wide text-link">
             OAuth 2.1 · PKCE
           </p>
           <h1 className="mt-1 font-heading text-2xl font-semibold text-near-black">

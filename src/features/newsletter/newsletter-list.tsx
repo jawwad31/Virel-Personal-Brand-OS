@@ -64,7 +64,6 @@ export function NewsletterList({
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Newsletter"
-        description="Your newsletter editions and where each one stands."
         action={
           canCreate ? (
             <Link

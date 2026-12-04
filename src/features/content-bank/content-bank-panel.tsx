@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, BookOpen, CalendarPlus, ChevronDown, FileText, FilePenLine, Lightbulb, Mail, Pencil, Plus, RefreshCw, Search, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
 
@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedNavigation } from "@/components/ui/segmented-navigation";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   canRoleManageClientSetup, canRoleManageFounderExperiences, canRoleContributeResearch,
   canRoleManageIdeas, canRoleDraftPosts,
@@ -22,7 +23,7 @@ import { formatUtcDate } from "@/lib/format/date";
 import { cannotReason, missingPermissions } from "@/lib/access/permission-copy";
 
 import {
-  CONTENT_BANK_CATEGORY_LABELS, CONTENT_BANK_READINESS, USAGE_STATUSES,
+  CONTENT_BANK_CATEGORIES, CONTENT_BANK_CATEGORY_LABELS, CONTENT_BANK_READINESS, USAGE_STATUSES, displayNotes,
   type ContentBankEntry, type SourceUsageRecord,
 } from "./schemas";
 import { toggleAllowReuseAction, archiveContentBankEntryAction, deleteContentBankExperienceAction, loadContentBankUsageAction } from "./actions";
@@ -30,7 +31,7 @@ import { ContentBankEntryForm } from "./content-bank-entry-form";
 import { AddToCalendarDialog, type CalendarEntryChoice } from "@/features/calendar/add-to-calendar-dialog";
 import { getContentBankPostEligibility } from "./post-eligibility";
 
-const selectClass = "h-10 rounded-control border border-border-grey bg-white px-3 text-small";
+const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
 function Detail({ label, value }: { label: string; value?: string | null }) {
   return value ? <div className="min-w-0">
@@ -39,7 +40,7 @@ function Detail({ label, value }: { label: string; value?: string | null }) {
   </div> : null;
 }
 
-function UsageHistory({ clientId, entry }: { clientId: string; entry: ContentBankEntry }) {
+function UsageHistory({ clientId, entry, autoLoad = false }: { clientId: string; entry: ContentBankEntry; autoLoad?: boolean }) {
   const [history, setHistory] = useState<SourceUsageRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -53,6 +54,13 @@ function UsageHistory({ clientId, entry }: { clientId: string; entry: ContentBan
       } catch { setError("Could not load usage history. Try again."); }
     });
   }
+  // Opened from "See usage": fetch straight away instead of asking for a second click.
+  useEffect(() => {
+    if (!autoLoad) return;
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load only when the history is asked for
+  }, [autoLoad]);
   return <div className="flex flex-col gap-2 border-t border-border-grey pt-3">
     <Button type="button" variant="ghost" size="sm" disabled={isPending} onClick={load}>
       {isPending ? "Loading..." : history ? "Refresh usage history" : "View usage history"}
@@ -84,7 +92,7 @@ function entryType(entry: ContentBankEntry): Exclude<TypeTab, "all"> {
 const TYPE_LABELS: Record<Exclude<TypeTab, "all">, string> = { experience: "Experience", trend: "Trend reaction", resource: "Resource" };
 const TYPE_ICONS: Record<Exclude<TypeTab, "all">, LucideIcon> = { experience: Lightbulb, trend: TrendingUp, resource: FileText };
 
-/** Readiness choices under Advanced: archived entries stay out of the list unless asked for. */
+/** Readiness choices: archived entries stay out of the list unless asked for. */
 const READINESS_VIEWS = [
   { value: "active", label: "Draft and ready" },
   { value: "all", label: "Everything, including archived" },
@@ -98,8 +106,11 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
   const [selectedType, setSelectedType] = useState<TypeTab>("all");
   const [selectedReadiness, setSelectedReadiness] = useState("active");
   const [selectedUsage, setSelectedUsage] = useState("all");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [usageKey, setUsageKey] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<ContentBankEntry | null>(null);
   const [editor, setEditor] = useState<ContentBankEntry | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContentBankEntry | null>(null);
   const [calendarEntry, setCalendarEntry] = useState<CalendarEntryChoice | null>(null);
@@ -129,6 +140,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
     if (selectedReadiness === "active" ? entry.readiness === "archived"
       : selectedReadiness !== "all" && entry.readiness !== selectedReadiness) return false;
     if (selectedUsage !== "all" && entry.usageStatus !== selectedUsage) return false;
+    if (selectedCategory !== "all" && entry.category !== selectedCategory) return false;
     return !query || [entry.title, entry.rawNotes, entry.takeaway, entry.whatHappened,
       entry.whatWasLearned, entry.whatChanged, entry.whyItMatters, entry.description,
       entry.problemSolved, entry.targetUseCase, entry.keyword].some((value) => value?.toLowerCase().includes(query));
@@ -137,19 +149,32 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
   const typeCount = (type: Exclude<TypeTab, "all">) => matchingEntries.filter((entry) => entryType(entry) === type).length;
   const canCapture = canManageExperiences || isAdmin;
   const captureReason = canCapture ? null : cannotReason("add entries", ["founder_experience_manage"]);
+  const filtersChanged = selectedReadiness !== "active" || selectedUsage !== "all" || selectedCategory !== "all";
 
-  function mutate(entry: ContentBankEntry, action: "reuse" | "archive") {
-    if (action === "archive" && !window.confirm(`Mark "${entry.title}" archived? Its record and usage history will be retained.`)) return;
+  function clearFilters() {
+    setSelectedReadiness("active"); setSelectedUsage("all"); setSelectedCategory("all");
+    setSearchQuery(""); setSelectedType("all");
+  }
+
+  function toggleDetails(key: string, showUsage = false) {
+    setUsageKey(showUsage ? key : null);
+    setExpandedKey(!showUsage && expandedKey === key ? null : key);
+  }
+
+  function toggleReuse(entry: ContentBankEntry) {
     setError(null); setSuccess(null);
     startTransition(async () => {
       try {
-        const result = action === "reuse"
-          ? await toggleAllowReuseAction(clientId, entry.id, entry.sourceType, !entry.allowReuse)
-          : await archiveContentBankEntryAction(clientId, entry.id, entry.sourceType);
+        const result = await toggleAllowReuseAction(clientId, entry.id, entry.sourceType, !entry.allowReuse);
         if (result.error) setError(result.error);
         else { setSuccess(result.success); router.refresh(); }
       } catch { setError("Could not update this entry. Refresh and try again."); }
     });
+  }
+
+  function openEditor(entry: ContentBankEntry) {
+    setEditor(entry); setError(null); setSuccess(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return <div className="flex flex-col gap-4">
@@ -184,12 +209,30 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
       activeId={selectedType}
       onChange={setSelectedType}
     />
+    {entries.length > 0 ? <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+      <Select aria-label="Category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="col-span-2 sm:w-auto">
+        <option value="all">All categories</option>
+        {CONTENT_BANK_CATEGORIES.map((value) => <option key={value} value={value}>{CONTENT_BANK_CATEGORY_LABELS[value]}</option>)}
+      </Select>
+      <Select aria-label="Show" value={selectedReadiness} onChange={(event) => setSelectedReadiness(event.target.value)} className="sm:w-auto">
+        {READINESS_VIEWS.map((view) => <option key={view.value} value={view.value}>{view.label}</option>)}
+      </Select>
+      <Select aria-label="Usage" value={selectedUsage} onChange={(event) => setSelectedUsage(event.target.value)} className="sm:w-auto">
+        <option value="all">All usage</option>
+        {USAGE_STATUSES.map((value) => <option key={value} value={value}>{capitalize(value)}</option>)}
+      </Select>
+      {filtersChanged || searchQuery || selectedType !== "all" ? <Button type="button" variant="ghost" onClick={clearFilters} className="justify-self-start">Clear filters</Button> : null}
+      <p role="status" className="justify-self-end text-caption text-muted-foreground sm:ml-auto">
+        {filteredEntries.length} {filteredEntries.length === 1 ? "entry" : "entries"}
+      </p>
+    </div> : null}
     {entries.length === 0 ? <EmptyState icon={BookOpen} title="No entries yet"
       description="Entries are the source material for posts. Add an experience, a trend reaction or a resource."
       action={<Button type="button" variant="brand" disabled={isPending || editor !== null || !canCapture} onClick={() => { setEditor("new"); setError(null); setSuccess(null); }}>
         <Plus className="h-4 w-4" /> New entry
       </Button>} />
-      : filteredEntries.length === 0 ? <EmptyState icon={BookOpen} title="No Content Bank entries found" description="Capture an experience or resource, or change your search." />
+      : filteredEntries.length === 0 ? <EmptyState icon={BookOpen} title="No matching entries" description="Nothing matches this search and these filters. Archived entries are hidden unless you choose to show them."
+        action={<Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>} />
       : <ul className="overflow-hidden rounded-card border border-border-subtle bg-white shadow-xs">
         {filteredEntries.map((entry) => {
           const key = `${entry.sourceType}:${entry.id}`;
@@ -215,32 +258,41 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
           const editReason = editable ? null : cannotReason("change this entry", [entry.entryType === "trend_reaction" ? "research_contribute" : "founder_experience_manage"]);
           const menuItems: ActionMenuItem[] = [
             ...(calendarEligibility.eligible ? [{ label: "Add to Calendar", icon: CalendarPlus, onSelect: () => setCalendarEntry(calendarChoice), disabledReason: calendarReason }] : []),
-            { label: expanded ? "Hide details" : "View details", icon: ChevronDown, onSelect: () => setExpandedKey(expanded ? null : key) },
-            ...(!resourceHidden && !busy ? [{ label: "Edit", icon: Pencil, disabledReason: editReason, onSelect: () => { setEditor(entry); setError(null); setSuccess(null); window.scrollTo({ top: 0, behavior: "smooth" }); } }] : []),
-            ...(!resourceHidden && !busy ? [{ label: entry.allowReuse ? "Make single-use" : "Make reusable", icon: RefreshCw, disabledReason: editReason, onSelect: () => mutate(entry, "reuse") }] : []),
+            { label: expanded ? "Hide details" : "View details", icon: ChevronDown, onSelect: () => toggleDetails(key) },
+            ...(!resourceHidden && !busy ? [{ label: "Edit", icon: Pencil, disabledReason: editReason, onSelect: () => openEditor(entry) }] : []),
+            ...(!resourceHidden && !busy ? [{ label: entry.allowReuse ? "Make single-use" : "Make reusable", icon: RefreshCw, disabledReason: editReason, onSelect: () => toggleReuse(entry) }] : []),
             ...(available ? [{ label: "Use in newsletter", icon: Mail, disabledReason: newsletterReason, onSelect: () => router.push(`/client/${clientId}/newsletter?new=true&sources=${entry.id}`) }] : []),
-            ...(!resourceHidden && entry.readiness !== "archived" && !busy ? [{ label: "Archive", icon: Archive, disabledReason: editReason, onSelect: () => mutate(entry, "archive") }] : []),
+            ...(!resourceHidden && entry.readiness !== "archived" && !busy ? [{ label: "Archive", icon: Archive, disabledReason: editReason, onSelect: () => setArchiveTarget(entry) }] : []),
             ...(isAdmin && !busy ? [{ label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(entry) }] : []),
           ];
-          return <li key={key} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t border-border-subtle px-5 py-4 first:border-t-0 sm:grid-cols-[40px_minmax(0,1fr)_auto]">
-            <div aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-primary-soft text-link">
-              <TypeIcon className="h-5 w-5" />
+          const unavailable = [
+            canCreatePost && !postEligibility.eligible ? `Create post unavailable: ${postEligibility.message}` : null,
+            canManageIdeas && !calendarEligibility.eligible && (!canCreatePost || calendarEligibility.message !== postEligibility.message) ? `Add to Calendar unavailable: ${calendarEligibility.message}` : null,
+          ].filter(Boolean);
+          const showCreatePost = !canCreatePost || postEligibility.eligible;
+          return <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 border-t border-border-subtle px-4 py-3 first:border-t-0 sm:grid-cols-[32px_minmax(0,1fr)_auto] sm:items-center sm:px-5">
+            <div aria-hidden="true" className="hidden h-8 w-8 items-center justify-center rounded-lg bg-accent-primary-soft text-link sm:flex">
+              <TypeIcon className="h-4 w-4" />
             </div>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <p className="break-words text-small font-medium text-near-black">{entry.title}</p>
+            <div className="flex min-w-0 flex-col gap-1">
+              <button type="button" aria-expanded={expanded} onClick={() => toggleDetails(key)} className="rounded-control text-left text-small font-medium text-near-black hover:underline">
+                <span className="break-words">{entry.title}</span>
+              </button>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                <span className="text-caption text-muted-foreground">
                   {TYPE_LABELS[type]} · {CONTENT_BANK_CATEGORY_LABELS[entry.category]}
                 </span>
                 <Badge variant={entry.allowReuse ? "accent-purple" : "neutral"}>{entry.allowReuse ? "Reusable" : "Single-use"}</Badge>
-                <Badge variant={entry.usageStatus === "published" ? "success" : "neutral"}>{`${entry.usageStatus[0].toUpperCase()}${entry.usageStatus.slice(1)}`}</Badge>
-                {entry.readiness !== "ready" ? <Badge variant="outline">{entry.readiness}</Badge> : null}
+                <Badge variant={entry.usageStatus === "published" ? "success" : "neutral"}>{capitalize(entry.usageStatus)}</Badge>
+                {entry.readiness !== "ready" ? <Badge variant="outline">{capitalize(entry.readiness)}</Badge> : null}
                 {isResource && !entry.active ? <Badge variant="neutral">Inactive</Badge> : null}
               </div>
-              {canCreatePost && !postEligibility.eligible ? <p className="text-caption text-muted-foreground">Create post unavailable: {postEligibility.message}</p> : null}
-              {canManageIdeas && !calendarEligibility.eligible && (!canCreatePost || calendarEligibility.message !== postEligibility.message) ? <p className="text-caption text-muted-foreground">Add to Calendar unavailable: {calendarEligibility.message}</p> : null}
+              {unavailable.length > 0 ? <p className="text-caption text-muted-foreground">
+                {unavailable.join(" ")}
+                {entry.usageStatus !== "unused" ? <>{" "}<button type="button" onClick={() => toggleDetails(key, true)} aria-label={`See usage of ${entry.title}`} className="rounded-control text-link underline">See usage</button></> : null}
+              </p> : null}
             </div>
-            <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-1">
+            <div className={`flex items-center justify-end gap-2 ${showCreatePost ? "col-span-full sm:col-span-1" : ""}`}>
               {!canCreatePost ? <Button type="button" variant="outline" size="sm" disabled>
                 <FilePenLine className="h-4 w-4" /> Create post
               </Button> : postEligibility.eligible ? <Link href={createPostHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -249,12 +301,25 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
               <ActionMenu label={`More actions for ${entry.title}`} items={menuItems} />
             </div>
             {expanded ? <div className="col-span-full flex flex-col gap-3 rounded-control bg-surface-sunken p-4">
+              {calendarEligibility.eligible || available || (!resourceHidden && !busy) ? <div className="flex flex-wrap items-center gap-2">
+                {calendarEligibility.eligible ? <Button type="button" variant="outline" size="sm" disabled={Boolean(calendarReason)} onClick={() => setCalendarEntry(calendarChoice)}>
+                  <CalendarPlus className="h-4 w-4" /> Add to Calendar
+                </Button> : null}
+                {available ? <Button type="button" variant="outline" size="sm" disabled={Boolean(newsletterReason)} onClick={() => router.push(`/client/${clientId}/newsletter?new=true&sources=${entry.id}`)}>
+                  <Mail className="h-4 w-4" /> Use in newsletter
+                </Button> : null}
+                {!resourceHidden && !busy ? <Button type="button" variant="outline" size="sm" disabled={Boolean(editReason)} onClick={() => openEditor(entry)}>
+                  <Pencil className="h-4 w-4" /> Edit
+                </Button> : null}
+                {[calendarEligibility.eligible ? calendarReason : null, available ? newsletterReason : null, !resourceHidden ? editReason : null]
+                  .filter(Boolean).map((reason) => <p key={reason} className="w-full text-caption text-muted-foreground">{reason}</p>)}
+              </div> : null}
               <Detail label={isResource ? "Problem solved" : "Takeaway"} value={isResource ? entry.problemSolved : entry.takeaway} />
               {isResource ? <div className="flex flex-wrap gap-2">
                 <Badge variant={entry.commentGateApproved ? "success" : "neutral"}>{entry.commentGateApproved ? "Comment CTA approved" : "Comment CTA not approved"}</Badge>
                 {entry.keyword ? <Badge variant="outline">Keyword: {entry.keyword}</Badge> : null}
               </div> : null}
-              <Detail label="Raw notes" value={entry.rawNotes} />
+              <Detail label="Raw notes" value={displayNotes(entry.rawNotes)} />
               {isResource ? <>
                 <Detail label="Resource type" value={entry.resourceType} />
                 <Detail label="Resource description" value={entry.description} />
@@ -271,29 +336,33 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
                 {entry.sourceTrendCardId || entry.sourceResearchFindingId || entry.sourceArticleId ? <a href={`/client/${clientId}/research${entry.sourceArticleId ? "?tab=rss" : ""}`} className="text-small text-link underline">Open Research</a> : null}
               </>}
               <p className="text-caption text-muted-foreground">Created {formatUtcDate(entry.createdAt)} · Updated {formatUtcDate(entry.updatedAt)} · {entry.usageCount} recorded successful uses</p>
-              <UsageHistory clientId={clientId} entry={entry} />
+              <UsageHistory clientId={clientId} entry={entry} autoLoad={usageKey === key} />
             </div> : null}
           </li>;
         })}
       </ul>}
-    <details className="text-small">
-      <summary className="cursor-pointer text-link underline">Advanced</summary>
-      <p className="mt-2 text-caption text-muted-foreground">Archived entries are hidden from the list above. Show them, or narrow by usage, here.</p>
-      <div className="mt-3 grid max-w-xl gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5">Show
-          <select value={selectedReadiness} onChange={(event) => setSelectedReadiness(event.target.value)} className={selectClass}>
-            {READINESS_VIEWS.map((view) => <option key={view.value} value={view.value}>{view.label}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5">Usage
-          <select value={selectedUsage} onChange={(event) => setSelectedUsage(event.target.value)} className={selectClass}>
-            <option value="all">All usage</option>
-            {USAGE_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-      </div>
-    </details>
     <AddToCalendarDialog clientId={clientId} entry={calendarEntry} onClose={() => setCalendarEntry(null)} />
+    <DestructiveConfirmDialog
+      open={archiveTarget !== null}
+      onOpenChange={(open) => { if (!open) setArchiveTarget(null); }}
+      recordType="Content Bank Entry"
+      recordTitle={archiveTarget?.title ?? ""}
+      dialogTitle="Archive this entry?"
+      description={`Mark "${archiveTarget?.title ?? ""}" archived? Its record and usage history will be retained.`}
+      confirmLabel="Archive"
+      pendingLabel="Archiving..."
+      onConfirm={async () => {
+        if (!archiveTarget) return { ok: false, error: "No entry selected." };
+        setError(null); setSuccess(null);
+        try {
+          const result = await archiveContentBankEntryAction(clientId, archiveTarget.id, archiveTarget.sourceType);
+          if (result.error) return { ok: false, error: result.error };
+          setSuccess(result.success);
+          return { ok: true };
+        } catch { return { ok: false, error: "Could not update this entry. Refresh and try again." }; }
+      }}
+      onSuccess={() => { setArchiveTarget(null); router.refresh(); }}
+    />
     <DestructiveConfirmDialog
       open={deleteTarget !== null}
       onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}

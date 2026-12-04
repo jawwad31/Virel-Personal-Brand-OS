@@ -25,6 +25,12 @@ export function AppShell({
 
   return (
     <div className="lg:flex lg:min-h-screen">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-control focus:border focus:border-border-default focus:bg-white focus:px-3 focus:py-2 focus:text-small focus:font-medium focus:text-near-black"
+      >
+        Skip to content
+      </a>
       <MobileClientNav
         clientId={clientId}
         clientName={clientName}
@@ -39,8 +45,10 @@ export function AppShell({
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <main
+          id="main-content"
+          tabIndex={-1}
           data-client-shell
-          className="group/shell w-full flex-1 overflow-x-clip bg-background p-4 sm:p-6 lg:px-8 lg:pb-6 lg:pt-0"
+          className="group/shell w-full flex-1 overflow-x-clip bg-background p-4 sm:p-6 lg:px-8 lg:pb-6 lg:pt-0 focus:shadow-none"
         >
           <div className="mx-auto w-full max-w-[1280px]">{children}</div>
         </main>

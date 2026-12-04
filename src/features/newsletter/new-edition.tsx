@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { PageHeader } from "@/components/ui/page-header";
 import { generateNewsletter, saveNewsletter } from "./actions";
 import type { EditionInput, SourceOption } from "./contracts";
@@ -68,6 +69,12 @@ export function NewEdition({
     !reuseMissing &&
     through >= from;
 
+  const blocker = name.trim().length < 3 ? "Name the edition (at least 3 characters)."
+    : selected.length === 0 ? "Choose at least one source."
+    : reuseMissing ? "Confirm reuse for the reused sources you chose."
+    : through < from ? "The Through date is before the Material from date."
+    : null;
+
   const toggle = (option: SourceOption, checked: boolean) =>
     setSelected(
       checked
@@ -131,7 +138,7 @@ export function NewEdition({
     <div className="flex max-w-3xl flex-col gap-6">
       <PageHeader
         title="New edition"
-        description="Choose what this edition draws on. Virel proposes an outline for you to confirm before anything is written."
+        description="Virel proposes an outline for you to confirm before anything is written."
       />
       <label className="flex flex-col gap-1.5 text-small font-medium">
         Edition name
@@ -139,7 +146,7 @@ export function NewEdition({
           value={name}
           maxLength={300}
           disabled={busy}
-          placeholder="November edition"
+          placeholder="For example: December edition"
           onChange={(e) => setName(e.target.value)}
         />
       </label>
@@ -167,13 +174,14 @@ export function NewEdition({
 
       <fieldset className="flex flex-col gap-2" disabled={busy}>
         <legend className="mb-1 text-small font-medium">
-          Sources (up to {MAX_SOURCES})
+          Sources ({selected.length} of {MAX_SOURCES} chosen)
         </legend>
         <div className="flex flex-col gap-4 rounded-card border border-border-subtle bg-white p-4">
           {!options.length ? (
             <p className="text-small text-muted-foreground">
-              Add a ready Content Bank entry first. A research finding becomes
-              a source once you save it to the Content Bank.
+              Add a ready entry in the{" "}
+              <Link href={`/client/${clientId}/content-bank`} className="text-link underline">Content Bank</Link>{" "}
+              first. A research finding becomes a source once you save it there.
             </p>
           ) : null}
           {GROUPS.map((group) => {
@@ -181,7 +189,7 @@ export function NewEdition({
             if (!items.length) return null;
             return (
               <div key={group.kind} className="flex flex-col gap-2">
-                <p className="font-mono text-caption uppercase tracking-wide text-muted-foreground">
+                <p className="text-caption font-semibold text-muted-foreground">
                   {group.label}
                 </p>
                 {items.map((o) => {
@@ -209,7 +217,8 @@ export function NewEdition({
                             {o.usageStatus === "unused" ||
                             o.usageStatus === "reference"
                               ? "Not used yet"
-                              : `${o.usageStatus.replaceAll("_", " ")} · ${o.usageCount} prior use${o.usageCount === 1 ? "" : "s"}`}
+                              : `${o.usageStatus.charAt(0).toUpperCase()}${o.usageStatus.slice(1).replaceAll("_", " ")} · ${o.usageCount} prior use${o.usageCount === 1 ? "" : "s"}`}
+                            {needsReuse && !o.allowReuse ? " · Single-use, so it cannot be chosen" : ""}
                           </span>
                         </span>
                       </label>
@@ -247,18 +256,17 @@ export function NewEdition({
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <label className="flex flex-col gap-1.5 text-small font-medium">
             Length
-            <select
+            <Select
               disabled={busy}
               value={depth}
               onChange={(e) =>
                 setDepth(e.target.value as EditionInput["depth"])
               }
-              className="h-[38px] w-full rounded-control border border-border-grey bg-white px-3 text-small text-near-black outline-none"
             >
               <option value="concise">Concise (about 700 words)</option>
               <option value="standard">Standard (about 1,100 words)</option>
               <option value="deep">Deep (about 1,600 words)</option>
-            </select>
+            </Select>
           </label>
           <label className="flex flex-col gap-1.5 text-small font-medium">
             Material from
@@ -285,11 +293,11 @@ export function NewEdition({
         </p>
       </details>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle bg-background py-3">
         <p role="status" aria-live="polite" className="text-small text-muted-foreground">
           {busy
             ? message
-            : message ||
+            : message || blocker ||
               `${selected.length} ${selected.length === 1 ? "source" : "sources"} chosen. Planning takes 20 to 60 seconds.`}
         </p>
         <div className="flex flex-wrap gap-3">

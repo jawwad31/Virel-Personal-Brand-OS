@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
 import { getNavItems, isNavItemActive } from "./nav-items";
 
-/** On a phone the sidebar becomes a menu: a slim header with the page name, and a drawer. */
+/** On a phone the sidebar becomes a menu: a slim header with the company name, and a drawer. */
 export function MobileClientNav({
   clientId,
   clientName,
@@ -30,17 +30,13 @@ export function MobileClientNav({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const items = getNavItems(clientId, { showResearch });
-  const activeItem = items.find((item) => isNavItemActive(pathname, item.href));
-  const pageTitle = activeItem?.label ?? "Virel";
 
   return (
     <>
       <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 border-b border-border-subtle bg-white px-4 lg:hidden">
         <div className="min-w-0">
+          <p className="font-heading text-body-lg font-semibold leading-tight text-near-black">Virel</p>
           <p className="truncate text-caption text-muted-foreground">{clientName}</p>
-          <h2 className="truncate font-heading text-body-lg font-semibold leading-tight text-near-black">
-            {pageTitle}
-          </h2>
         </div>
         <Button
           ref={triggerButtonRef}

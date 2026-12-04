@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 
 import { LogoutButton } from "@/features/auth/logout-button";
 import { resolveAuthenticatedDestination } from "@/lib/access/destination";
 import { getServerUser } from "@/lib/supabase/session";
+
+export const metadata: Metadata = { title: "No access" };
 
 export default async function NoAccessPage() {
   const { user } = await getServerUser();

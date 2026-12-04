@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -11,6 +12,8 @@ import { getReviewPosts } from "@/features/posts/review/queries";
 import { PostsLanding } from "@/features/posts/posts-landing";
 import { getDraftingEntries } from "@/features/calendar/queries";
 import { getServerUser } from "@/lib/supabase/session";
+
+export const metadata: Metadata = { title: "Posts" };
 
 export default async function PostsPage({
   params,
@@ -57,11 +60,10 @@ export default async function PostsPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Posts"
-        description="What needs you first: posts to review, posts ready to publish by hand, and drafts in progress."
         action={createReason === null ? (
           <Link href={`/client/${clientId}/posts/new`} className={buttonVariants({ variant: "brand" })}>Create post</Link>
         ) : (
-          <span className="inline-flex h-9 cursor-not-allowed items-center rounded-control bg-surface-sunken px-4 text-small font-medium text-muted-foreground" aria-disabled="true">Create post</span>
+          <span className="inline-flex h-[38px] cursor-not-allowed items-center rounded-control bg-surface-sunken px-4 text-small font-medium text-muted-foreground" aria-disabled="true">Create post</span>
         )}
       />
       {createReason ? <p className="text-small text-muted-foreground">{createReason}</p> : null}
@@ -73,6 +75,8 @@ export default async function PostsPage({
           drafting={drafting}
           role={access.role}
           canReview={canRoleReviewPosts(access.role, access.permissions)}
+          initialView={query.view === "all" ? "all" : "needs_you"}
+          initialStatus={typeof query.status === "string" ? query.status : undefined}
         />
       ) : (
         <ListError />

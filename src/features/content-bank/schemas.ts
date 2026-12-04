@@ -28,6 +28,11 @@ export const CONTENT_BANK_CATEGORY_LABELS: Record<ContentBankCategory, string> =
   lead_magnet: "Lead Magnet / Reader Download",
 };
 
+/** Hides the month planner's internal tracking line when notes are shown. The stored text keeps it. */
+export function displayNotes(notes: string | null | undefined): string | null {
+  return notes?.replace(/^\[month-plan:[^\]\n]*\][ \t]*\r?\n?/, "") || null;
+}
+
 export const CONTENT_BANK_READINESS = ["draft", "ready", "archived"] as const;
 export type ContentBankReadiness = (typeof CONTENT_BANK_READINESS)[number];
 

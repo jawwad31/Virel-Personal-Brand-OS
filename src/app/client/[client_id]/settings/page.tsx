@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import {
@@ -32,6 +33,8 @@ import {
 import { getCurrentUserRoleForClient } from "@/lib/access/client-access";
 import { getServerUser } from "@/lib/supabase/session";
 
+export const metadata: Metadata = { title: "Settings" };
+
 export default async function SetupPage({
   params,
   searchParams,
@@ -48,15 +51,11 @@ export default async function SetupPage({
   }
 
   const role = await getCurrentUserRoleForClient(user.id, clientId);
-  const description =
-    "Manage your business & profile setup, team access, and activity logs.";
-
   return (
     <InviteMemberScope>
       {role ? (
         <SettingsTabs
           title="Settings"
-          description={description}
           initialTab={typeof tab === "string" ? tab : undefined}
           tabs={[
             {
@@ -108,7 +107,7 @@ export default async function SetupPage({
           ] satisfies SettingsTab[]}
         />
       ) : (
-        <PageHeader title="Settings" description={description} />
+        <PageHeader title="Settings" />
       )}
     </InviteMemberScope>
   );

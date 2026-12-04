@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getLlmConfig } from "@/lib/llm/config";
 
@@ -40,10 +41,12 @@ import { cannotReason } from "@/lib/access/permission-copy";
 
 const PAGE_DESCRIPTION: Record<"briefings" | "rss" | "runs", string> = {
   briefings:
-    "Unified research inbox: runs Channel 3 curated monitoring (Tiers A/B/C) + Channel 1 live web research, and delivers deduplicated 8-part findings for your review.",
-  rss: "Channel 3 Curated Source Inventory grouped by Category A (Official Platforms), Category B (Industry Publications), and Category C (Engineering & Technical). Active sources automatically feed into Research & Briefings.",
+    "Run your saved prompts, review what they find, and save what you want to the Content Bank.",
+  rss: "Sources by tier: A official platforms, B industry publications, C engineering and technical. Active sources feed Research & Briefings.",
   runs: "History of manual and scheduled research runs.",
 };
+
+export const metadata: Metadata = { title: "Research" };
 
 export default async function ResearchPage({
   params,

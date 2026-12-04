@@ -201,7 +201,7 @@ export function PromptManagerPanel({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Layers aria-hidden="true" className="h-4 w-4 text-link" />
-            <CardTitle>Research Prompts & Three-Lens Scope</CardTitle>
+            <CardTitle>Research prompts</CardTitle>
           </div>
           {canManage && !tableUnavailable ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -231,19 +231,17 @@ export function PromptManagerPanel({
           ) : null}
         </div>
         <p className="text-small text-muted-foreground">
-          Manage multiple independently editable, versioned research prompts. Every run applies
-          all three lenses — <strong>Change</strong>, <strong>Implementation</strong>, and{" "}
-          <strong>Strategic</strong> intelligence — and suppresses previously rejected findings.
+          Every run looks at change, implementation and strategy, and skips findings you rejected before.
         </p>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {tableUnavailable ? (
-          <div className="flex items-start gap-2 rounded-control border border-amber-200 bg-amber-50/70 p-3 text-small text-amber-900">
+          <div className="flex items-start gap-2 rounded-control border border-warning/40 bg-warning/10 p-3 text-small text-warning-strong">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-medium">Multi-prompt research migration pending</p>
-              <p className="mt-0.5 text-caption text-amber-800">
+              <p className="mt-0.5 text-caption text-warning-strong">
                 Apply <code>20261203020000_grokbot_research_core.sql</code> in Supabase SQL
                 Editor to unlock multiple named prompts and append-only opportunity feedback.
                 Single-prompt research below continues to work normally.
@@ -258,7 +256,7 @@ export function PromptManagerPanel({
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="flex items-center gap-1.5 text-small text-emerald-700">
+          <p role="status" className="flex items-center gap-1.5 text-small text-success-strong">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             {notice}
           </p>
@@ -330,7 +328,7 @@ export function PromptManagerPanel({
                   max={30}
                   value={lookbackDays}
                   onChange={(e) => setLookbackDays(Number(e.target.value))}
-                  className="h-[34px] w-16 rounded-control border border-border-grey bg-white px-2"
+                  className="h-[38px] w-16 rounded-control border border-border-grey bg-white px-2"
                 />
                 days
               </label>
@@ -395,14 +393,14 @@ export function PromptManagerPanel({
                       <p className="truncate text-body font-medium">{item.title}</p>
                       <p className="text-caption text-muted-foreground">
                         <code>{item.promptKey}</code> · v{item.revision} · {item.lookbackDays}d
-                        lookback · Cat {item.collectorCategories.join("/")}
+                        lookback · Tiers {item.collectorCategories.join("/")}
                       </p>
                     </div>
                     <Badge variant={item.enabled ? "success" : "outline"}>
                       {item.enabled ? "Enabled" : "Disabled"}
                     </Badge>
                   </div>
-                  <p className="line-clamp-3 text-caption text-muted-foreground">
+                  <p className="line-clamp-2 text-caption text-muted-foreground">
                     {item.body}
                   </p>
                 </div>
@@ -449,8 +447,10 @@ export function PromptManagerPanel({
                       variant="ghost"
                       disabled={!!busy}
                       onClick={() => handleArchive(item)}
+                      aria-label={`Archive prompt ${item.title}`}
+                      title="Archive prompt"
                     >
-                      <Archive className="h-3.5 w-3.5" />
+                      <Archive aria-hidden="true" className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 ) : null}

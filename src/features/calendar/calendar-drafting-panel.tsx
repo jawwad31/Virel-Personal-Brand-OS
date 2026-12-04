@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FUNNEL_STAGES, POST_TYPES } from "@/lib/ai/playbooks/taxonomies";
 import { startCalendarDraftBatchAction, pumpCalendarDraftBatchAction, cancelCalendarDraftBatchAction } from "./actions";
 import { DRAFT_ERROR_COPY, MAX_DRAFT_BATCH_SIZE, MAX_SLOT_DRAFT_ATTEMPTS, draftBriefSchema, type DraftBrief, type DraftJobSummary } from "./drafting-contracts";
+import { formatShortDate } from "./dates";
 import type { CalendarSlotRecord } from "./queries";
 
 export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob, enabled, canCancelOthers }: {
@@ -92,10 +94,13 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
     finally { setCancelling(false); }
   }
 
-  return <Card>
+  const listShown = !active && enabled && eligible.length > 0;
+  const slotName = (slot: CalendarSlotRecord) => slot.scheduledDate ? formatShortDate(slot.scheduledDate) : `Slot ${slot.slotIndex}`;
+
+  return <Card id="draft-slots" className="scroll-mt-20">
     <CardHeader>
       <CardTitle>Draft selected slots</CardTitle>
-      <CardDescription>Choose up to ten posts, confirm each brief, then generate. Each saved draft goes through the shared writing and QA services and still needs human approval.</CardDescription>
+      <CardDescription>Choose up to ten, check each brief, then generate. Every draft still needs human approval.</CardDescription>
     </CardHeader>
     <CardContent className="flex flex-col gap-4">
       {!enabled ? <p className="text-small text-muted-foreground">Calendar drafting is not enabled yet.</p> : null}
@@ -109,7 +114,7 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
           {!job.canResume ? <p className="text-small text-muted-foreground">The user who started this batch can resume it. An administrator can cancel it.</p> : null}
         </div> : null}
       </div> : null}
-      {notice ? (
+      {notice && !listShown ? (
         <div
           role="status"
           aria-live="polite"
@@ -119,19 +124,19 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
         </div>
       ) : null}
       {!active && enabled ? <>
-        {eligible.length ? <div className="flex flex-col gap-3">
+        {eligible.length ? <div className="flex flex-col gap-2">
           {eligible.map(slot => {
             const chosen = selected.includes(slot.id); const brief = briefFor(slot);
             const locked = Boolean(slot.draftBrief && (slot.draftAttempts ?? 0) > 0);
             const prefix = `draft-${slot.id}`;
-            return <div key={slot.id} className="rounded-card border border-border-grey p-4">
+            return <div key={slot.id} className="rounded-control border border-border-grey px-3 py-1">
               <label className="flex min-h-11 items-center gap-3 text-small font-medium">
                 <input type="checkbox" checked={chosen} disabled={busy || (!chosen && selected.length >= MAX_DRAFT_BATCH_SIZE)}
                   onChange={() => { requestKey.current = null; setSelected(current => chosen ? current.filter(id => id !== slot.id) : [...current, slot.id]); }} />
-                Slot {slot.slotIndex}: {slot.sourceTitle ?? "Profile-led evergreen post"}{slot.status === "failed" ? " — retry" : ""}
+                <span className="min-w-0 break-words"><span className="text-muted-foreground">{slotName(slot)}</span> · {slot.sourceTitle ?? "Profile-led evergreen post"}{slot.status === "failed" ? " (retry)" : ""}</span>
               </label>
               {slot.draftErrorCode ? <p className="text-small text-warning-strong">{DRAFT_ERROR_COPY[slot.draftErrorCode] ?? DRAFT_ERROR_COPY.GENERATION_FAILED}</p> : null}
-              {chosen ? <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {chosen ? <div className="mb-2 mt-1 grid gap-3 sm:grid-cols-2">
                 <label htmlFor={`${prefix}-topic`} className="text-small sm:col-span-2">Topic / instructions
                   <Input id={`${prefix}-topic`} value={brief.topic} maxLength={500} disabled={busy || locked} onChange={event => change(slot, { topic: event.target.value })} />
                 </label>
@@ -142,24 +147,24 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
                   <Input id={`${prefix}-reader`} value={brief.intendedReader} maxLength={500} disabled={busy || locked} placeholder="Auto — AI Planner decides when blank" onChange={event => change(slot, { intendedReader: event.target.value })} />
                 </label>
                 <label htmlFor={`${prefix}-type`} className="text-small">Post type
-                  <select id={`${prefix}-type`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.autoPostType ? "__auto__" : brief.postType} disabled={busy || locked} onChange={event => {
+                  <Select id={`${prefix}-type`} className="mt-1" value={brief.autoPostType ? "__auto__" : brief.postType} disabled={busy || locked} onChange={event => {
                     const val = event.target.value;
                     if (val === "__auto__") change(slot, { autoPostType: true, postType: "framework" });
                     else change(slot, { autoPostType: false, postType: val as DraftBrief["postType"] });
                   }}>
                     <option value="__auto__">Auto (AI Planner decides)</option>
-                    {POST_TYPES.map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
-                  </select>
+                    {POST_TYPES.map(type => <option key={type} value={type}>{type.charAt(0).toUpperCase() + type.slice(1).replaceAll("_", " ")}</option>)}
+                  </Select>
                 </label>
                 <label htmlFor={`${prefix}-stage`} className="text-small">Funnel stage
-                  <select id={`${prefix}-stage`} className="mt-1 min-h-11 w-full rounded-control border p-2" value={brief.autoFunnelStage ? "__auto__" : brief.funnelStage} disabled={busy || locked} onChange={event => {
+                  <Select id={`${prefix}-stage`} className="mt-1" value={brief.autoFunnelStage ? "__auto__" : brief.funnelStage} disabled={busy || locked} onChange={event => {
                     const val = event.target.value;
                     if (val === "__auto__") change(slot, { autoFunnelStage: true, funnelStage: "Depth" });
                     else change(slot, { autoFunnelStage: false, funnelStage: val as DraftBrief["funnelStage"] });
                   }}>
                     <option value="__auto__">Auto (AI Planner decides)</option>
                     {FUNNEL_STAGES.map(stage => <option key={stage} value={stage}>{stage}</option>)}
-                  </select>
+                  </Select>
                 </label>
                 <label htmlFor={`${prefix}-takeaway`} className="text-small sm:col-span-2">Primary takeaway (optional)
                   <Input id={`${prefix}-takeaway`} value={brief.primaryTakeaway} maxLength={700} disabled={busy || locked} placeholder="Auto — AI Planner decides when blank" onChange={event => change(slot, { primaryTakeaway: event.target.value })} />
@@ -176,11 +181,11 @@ export function CalendarDraftingPanel({ clientId, calendarId, slots, initialJob,
               {notice}
             </div>
           ) : null}
-          <Button type="button" disabled={busy || selected.length === 0} onClick={() => void start()}>{busy ? "Drafting…" : `Generate ${selected.length} selected ${selected.length === 1 ? "post" : "posts"}`}</Button>
+          <Button type="button" className="self-start" disabled={busy || selected.length === 0} onClick={() => void start()}>{busy ? "Drafting…" : `Generate ${selected.length} selected ${selected.length === 1 ? "post" : "posts"}`}</Button>
         </div> : <p className="text-small text-muted-foreground">No unfinished slots are available to draft. News placeholders need timely material before they can be drafted.</p>}
       </> : null}
       {slots.some(slot => slot.postId) ? <ul className="flex flex-col gap-2 text-small">
-        {slots.filter(slot => slot.postId).map(slot => <li key={slot.id}><Link className="underline" href={`/client/${clientId}/posts/${slot.postId}/review`}>Review slot {slot.slotIndex}</Link></li>)}
+        {slots.filter(slot => slot.postId).map(slot => <li key={slot.id}><Link className="text-link underline" href={`/client/${clientId}/posts/${slot.postId}/review`}>Review draft: {slotName(slot)}{slot.sourceTitle ? ` · ${slot.sourceTitle}` : ""}</Link></li>)}
       </ul> : null}
     </CardContent>
   </Card>;

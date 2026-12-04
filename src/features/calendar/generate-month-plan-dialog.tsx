@@ -203,7 +203,7 @@ export function GenerateMonthPlanDialog({
         >
           <div className="flex items-start justify-between gap-4 border-b border-border-grey px-6 py-4">
             <div>
-              <p className="text-caption font-medium text-brand-purple">
+              <p className="text-caption font-medium text-link">
                 Personal Brand OS · Monthly Strategist
               </p>
               <h2 className="font-heading text-body-lg font-semibold text-near-black">

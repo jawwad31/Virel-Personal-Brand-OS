@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/ui/page-header";
@@ -5,9 +6,11 @@ import { getCurrentUserAccessForClient } from "@/lib/access/client-access";
 import { cannotReason, missingPermissions } from "@/lib/access/permission-copy";
 import { canRoleManageFounderExperiences } from "@/lib/access/roles";
 import { StandalonePostForm } from "@/features/posts/generate/standalone-post-form";
-import { loadStandaloneSources } from "@/features/posts/generate/standalone-source";
+import { loadContentBankOptions, loadStandaloneSources } from "@/features/posts/generate/standalone-source";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
+
+export const metadata: Metadata = { title: "Create post" };
 
 export default async function CreatePostPage({
   params,
@@ -64,7 +67,7 @@ export default async function CreatePostPage({
   const { initialContentBankSource, initialSourceError } = sources;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-3xl flex-col gap-4">
       <PageHeader
         breadcrumb={[
           { label: "Posts", href: `/client/${clientId}/posts` },
@@ -81,6 +84,8 @@ export default async function CreatePostPage({
         initialSourceError={initialSourceError}
         draftBlockedReason={draftBlockedReason}
         contentPillars={contentPillars}
+        // Not awaited: the form renders at once and the list streams in when asked for.
+        contentBankOptions={draftBlockedReason === null && !initialContentBankSource ? loadContentBankOptions(clientId) : undefined}
       />
     </div>
   );

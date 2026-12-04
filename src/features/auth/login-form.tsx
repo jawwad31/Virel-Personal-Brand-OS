@@ -30,8 +30,8 @@ export function LoginForm() {
               autoComplete="email"
               placeholder="Email"
               required
-              style={{ paddingLeft: '3rem', paddingRight: '2.5rem' }}
-              className="h-14 w-full rounded-lg border border-outline bg-transparent text-body-lg text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus-visible:border-primary focus-visible:border-2 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 hover:border-on-surface-variant"
+              style={{ paddingLeft: '3rem' }}
+              className="h-[46px] text-body"
             />
           </div>
         </div>
@@ -51,13 +51,13 @@ export function LoginForm() {
               autoComplete="current-password"
               placeholder="Password"
               required
-              style={{ paddingLeft: '3rem', paddingRight: '5rem' }}
-              className="h-14 w-full rounded-lg border border-outline bg-transparent text-body-lg text-on-surface outline-none transition-colors placeholder:text-on-surface-variant/60 focus-visible:border-primary focus-visible:border-2 focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 hover:border-on-surface-variant"
+              style={{ paddingLeft: '3rem', paddingRight: '3rem' }}
+              className="h-[46px] text-body"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-surface-variant transition-colors text-on-surface-variant"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-control hover:bg-surface-variant transition-colors text-on-surface-variant"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -78,17 +78,10 @@ export function LoginForm() {
         type="submit"
         variant="brand"
         disabled={isPending}
-        className="w-full h-12 rounded-full font-bold"
+        size="lg"
+        className="w-full"
       >
-        {isPending ? "Signing in..." : "Sign In"}
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          className="w-5 h-5 ml-1"
-        >
-          <path d="M14 16.94V12.94H5.08L5.05 10.93H14V6.94L19 11.94Z" />
-        </svg>
+        {isPending ? "Signing in..." : "Sign in"}
       </Button>
     </form>
   );

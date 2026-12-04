@@ -66,6 +66,7 @@ function SlotChip({ slot, onOpen }: { slot: CalendarSlotRecord; onOpen: (slot: C
   return (
     <button
       type="button"
+      title={titleOf(slot)}
       onClick={() => onOpen(slot)}
       className={cn(
         "flex w-full min-w-0 items-start gap-1 rounded-control border px-1.5 py-1 text-left text-caption",
@@ -75,7 +76,7 @@ function SlotChip({ slot, onOpen }: { slot: CalendarSlotRecord; onOpen: (slot: C
     >
       <Icon className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
       <span className="min-w-0">
-        <span className="block truncate font-medium">{titleOf(slot)}</span>
+        <span className="line-clamp-2 break-words font-medium">{titleOf(slot)}</span>
         <span className="block">{SLOT_STATE_LABELS[state]}</span>
       </span>
     </button>
@@ -95,6 +96,7 @@ export function CalendarView({
   calendar,
   slots,
   entries,
+  draftingHref,
 }: {
   clientId: string;
   monthKey: string;
@@ -104,6 +106,8 @@ export function CalendarView({
   calendar: { id: string; planRevision: number } | null;
   slots: CalendarSlotRecord[];
   entries: CalendarEntryChoice[];
+  /** Anchor of the drafting panel lower on the page, when this person has one. */
+  draftingHref?: string;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -151,12 +155,14 @@ export function CalendarView({
 
   const empty = slots.length === 0;
   const weeks = monthWeeks(monthKey);
+  // The three draft stages always, plus any later outcome that appears this month.
+  const legend: DatedSlotState[] = [...new Set<DatedSlotState>(["reserved", "drafting", "drafted", ...dated.map((slot) => slotState(slot) as DatedSlotState)])];
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ul className="flex flex-wrap gap-3 text-caption text-muted-foreground" aria-label="Entry states">
-          {(["reserved", "drafting", "drafted"] as const).map((state) => {
+          {legend.map((state) => {
             const Icon = STATE_ICON[state];
             return (
               <li key={state} className="flex items-center gap-1">
@@ -165,16 +171,23 @@ export function CalendarView({
             );
           })}
         </ul>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!canPlan}
-            onClick={() => setGeneratingMonth(true)}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" /> Generate month plan
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {draftingHref && !empty ? (
+            <a href={draftingHref} className="inline-flex min-h-[38px] items-center px-1 text-small text-link underline sm:min-h-0">
+              Draft posts
+            </a>
+          ) : null}
+          {empty ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canPlan}
+              onClick={() => setGeneratingMonth(true)}
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" /> Generate month plan
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -192,7 +205,8 @@ export function CalendarView({
         </div>
       </div>
 
-      {!canPlan ? <p className="text-caption text-muted-foreground">{NO_PERMISSION}</p> : null}
+      {!canPlan ? <p className="text-caption text-muted-foreground">{NO_PERMISSION}</p>
+        : !empty && movable.length === 0 ? <p className="text-caption text-muted-foreground">Replan month is off: no reserved entry can be moved.</p> : null}
 
       <div aria-live="polite" role="status">
         {notice ? (

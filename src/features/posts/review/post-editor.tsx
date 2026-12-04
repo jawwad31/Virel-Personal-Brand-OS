@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 const CONNECTION_ERROR =
@@ -82,7 +82,7 @@ export function PostEditor({
         rows={16}
         maxLength={10_000}
         disabled={pending}
-        className="font-body leading-relaxed"
+        className="max-h-[70vh] min-h-[24rem] font-body leading-relaxed [field-sizing:content]"
       />
       <p className="font-mono text-caption text-muted-foreground">{text.length}/10000</p>
 
@@ -95,13 +95,13 @@ export function PostEditor({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border-subtle bg-background py-3">
         <Button type="button" variant="brand" disabled={pending || unchanged || text.trim().length === 0} onClick={save}>
           {pending ? "Saving..." : `Save version ${version + 1}`}
         </Button>
         <Link
           href={reviewHref}
-          className="inline-flex h-10 items-center rounded-control px-4 text-small font-medium text-near-black hover:bg-soft-white"
+          className={buttonVariants({ variant: "ghost" })}
         >
           Discard
         </Link>

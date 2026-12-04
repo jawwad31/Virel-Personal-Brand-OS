@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Virel",
+  title: { default: "Virel", template: "%s · Virel" },
   description:
     "ICP-first LinkedIn content operating system for B2B operators and founders.",
 };

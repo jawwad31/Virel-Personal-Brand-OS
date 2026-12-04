@@ -60,6 +60,7 @@ export function PostReviewActions({
   version,
   canReview,
   canRedraft: hasRedraftPermission,
+  notesHref,
 }: {
   clientId: string;
   postId: string;
@@ -67,6 +68,8 @@ export function PostReviewActions({
   version: number;
   canReview: boolean;
   canRedraft: boolean;
+  /** Anchor of the proof and risk notes, when the post has them. */
+  notesHref?: string;
 }) {
   const router = useRouter();
   const [noteAction, setNoteAction] = useState<NoteAction | null>(null);
@@ -81,7 +84,10 @@ export function PostReviewActions({
   // Edit and Redraft stay on screen when the person lacks the capability: disabled, with one reason line.
   const editStatusOpen = status !== "published" && status !== "rejected";
   const showRedraft = status === "needs_edit";
-  const reviewReason = canReview ? null : cannotReason("approve posts", ["posts_review"]);
+  const reviewReason = !canReview ? cannotReason("approve posts", ["posts_review"])
+    : status === "rejected" ? "This post was rejected, so there is no decision to make."
+    : status === "needs_edit" ? "Edits are already requested. Approve this version, edit it, or reject it."
+    : null;
   const redraftReason = showRedraft && !hasRedraftPermission ? cannotReason("redraft posts", ["posts_draft"]) : null;
 
   async function submit(action: ActionName, body?: Record<string, unknown>) {
@@ -123,7 +129,7 @@ export function PostReviewActions({
   }
 
   return (
-    <div className="sticky bottom-0 z-20 -mx-4 flex max-h-[55vh] flex-col gap-3 overflow-y-auto rounded-none border-x-0 border-b-0 border-t border-border-grey bg-white p-4 shadow-md sm:static sm:mx-0 sm:max-h-none sm:gap-4 sm:overflow-visible sm:rounded-card sm:border sm:shadow-xs">
+    <div className="sticky bottom-0 z-20 -mx-4 flex max-h-[55vh] flex-col gap-3 overflow-y-auto rounded-none border-x-0 border-b-0 border-t border-border-grey bg-white p-4 shadow-md sm:bottom-3 sm:mx-0 sm:rounded-card sm:border">
       {noteAction ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -254,10 +260,11 @@ export function PostReviewActions({
       {reviewReason ? <p className="text-small text-muted-foreground">{reviewReason}</p> : null}
       {redraftReason ? <p className="text-small text-muted-foreground">{redraftReason}</p> : null}
 
-      {canReview ? (
+      {canReview || notesHref ? (
         <p className="text-caption text-muted-foreground">
-          Approval applies to version {version} only. Request edits and Reject each ask for a one-line note.
+          {canReview ? `Approval applies to version ${version} only. Request edits and Reject each ask for a one-line note.` : ""}
           {canRedraft ? " Redraft rewrites the post from your last edit note." : ""}
+          {notesHref ? <>{" "}<a href={notesHref} className="text-link underline">Check risk and proof notes</a></> : null}
         </p>
       ) : null}
     </div>

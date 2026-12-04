@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import {
@@ -11,6 +12,8 @@ import { ChangePasswordForm } from "@/features/access-management/change-password
 import { resolveAuthenticatedDestination } from "@/lib/access/destination";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/supabase/session";
+
+export const metadata: Metadata = { title: "Change password" };
 
 export default async function ChangePasswordPage() {
   const { user } = await getServerUser({ allowPasswordChangeRequired: true });

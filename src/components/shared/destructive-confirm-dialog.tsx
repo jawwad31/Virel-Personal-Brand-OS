@@ -87,7 +87,7 @@ export function DestructiveConfirmDialog({
           className={cn(
             "fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-dialog bg-white p-6 shadow-2xl transition-all border border-border-grey focus:outline-none",
           )}
-          aria-label={`Confirm delete ${recordType}`}
+          aria-label={dialogTitle ?? `Confirm delete ${recordType}`}
         >
           <div className="flex items-start justify-between gap-4">
             <h2 className="text-body-lg font-heading font-semibold text-near-black">

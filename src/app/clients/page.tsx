@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LogoutButton } from "@/features/auth/logout-button";
@@ -10,6 +11,8 @@ import { getServerUser } from "@/lib/supabase/session";
  * straight in. Companies are created and removed with the SQL scripts in
  * `supabase/admin-scripts/`, not here.
  */
+export const metadata: Metadata = { title: "Companies" };
+
 export default async function ClientsPage() {
   const { user } = await getServerUser();
 

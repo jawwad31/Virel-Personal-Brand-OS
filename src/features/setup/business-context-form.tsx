@@ -185,7 +185,7 @@ function RepeatableTextList({
               <button
                 type="button"
                 onClick={addRow}
-                className="inline-flex items-center gap-1.5 rounded-control border border-dashed border-brand-purple/50 bg-brand-purple/5 px-3.5 py-2 text-small font-medium text-brand-purple transition-colors hover:border-brand-purple hover:bg-brand-purple/10"
+                className="inline-flex items-center gap-1.5 rounded-control border border-dashed border-brand-purple/50 bg-brand-purple/5 px-3.5 py-2 text-small font-medium text-link transition-colors hover:border-brand-purple hover:bg-brand-purple/10"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {addLabel}
@@ -375,6 +375,8 @@ export function BusinessContextForm({
   }
 
   const showSaveBar = canEdit && activeTab !== "profile_docs";
+  // Only ever says "not saved yet": it never claims the form is saved.
+  const [edited, setEdited] = useState(false);
 
   return (
     <div className="flex flex-col gap-6">
@@ -401,7 +403,16 @@ export function BusinessContextForm({
         </p>
       ) : null}
 
-      <form action={formAction} className="flex flex-col gap-6">
+      <form
+        action={formAction}
+        onInput={() => setEdited(true)}
+        onClickCapture={(event) => {
+          // Adding or removing a list row changes the setup without an input event.
+          if ((event.target as HTMLElement).closest('button[type="button"]')) setEdited(true);
+        }}
+        onSubmit={() => setEdited(false)}
+        className="flex flex-col gap-6 [&_textarea]:max-h-[28rem] [&_textarea]:min-h-24 [&_textarea]:[field-sizing:content]"
+      >
         <input
           type="hidden"
           name="icpPainPointsJson"
@@ -651,7 +662,7 @@ export function BusinessContextForm({
 
           <div className="flex flex-col gap-4 rounded-card border border-border-grey bg-soft-white/50 p-4">
             <div>
-              <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+              <h4 className="text-caption font-semibold uppercase tracking-wide text-link">
                 ICP Demographics <span className="text-danger-strong">*</span>
               </h4>
               <p className="text-caption text-muted-foreground">
@@ -776,7 +787,7 @@ export function BusinessContextForm({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="icpMindset"
-                className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+                className="text-caption font-semibold uppercase tracking-wide text-link"
               >
                 How do they think? What do they care about?{" "}
                 <span className="text-danger-strong">*</span>
@@ -804,7 +815,7 @@ export function BusinessContextForm({
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                <h4 className="text-caption font-semibold uppercase tracking-wide text-link">
                   What problems are they dealing with?{" "}
                   <span className="text-danger-strong">*</span>
                 </h4>
@@ -832,7 +843,7 @@ export function BusinessContextForm({
                   className="flex flex-col gap-3 rounded-card border border-border-grey bg-soft-white/50 p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+                    <span className="text-caption font-semibold uppercase tracking-wide text-link">
                       Pain Point {index + 1}
                     </span>
                     {!readOnly && painPoints.length > 1 ? (
@@ -940,7 +951,7 @@ export function BusinessContextForm({
           />
 
           <div className="flex flex-col gap-4">
-            <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+            <h4 className="text-caption font-semibold uppercase tracking-wide text-link">
               What exactly are you selling?{" "}
               <span className="text-danger-strong">*</span>
             </h4>
@@ -1035,7 +1046,7 @@ export function BusinessContextForm({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="offerProprietaryProcess"
-                className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+                className="text-caption font-semibold uppercase tracking-wide text-link"
               >
                 What&apos;s your proprietary process, framework, or system?{" "}
                 <span className="text-danger-strong">*</span>
@@ -1076,7 +1087,7 @@ export function BusinessContextForm({
 
           <div className="flex flex-col gap-4 rounded-card border border-border-grey bg-soft-white/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-caption font-semibold uppercase tracking-wide text-brand-purple">
+              <h4 className="text-caption font-semibold uppercase tracking-wide text-link">
                 Brand Colors{" "}
                 <span className="font-normal normal-case text-muted-foreground">
                   (Optional)
@@ -1130,7 +1141,7 @@ export function BusinessContextForm({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="designTypography"
-              className="text-caption font-semibold uppercase tracking-wide text-brand-purple"
+              className="text-caption font-semibold uppercase tracking-wide text-link"
             >
               Typography{" "}
               <span className="font-normal normal-case text-muted-foreground">
@@ -1181,7 +1192,10 @@ export function BusinessContextForm({
         </section>
 
         {showSaveBar ? (
-          <div className="flex items-center justify-end border-t border-border-grey pt-4">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle bg-white py-3">
+            <p role="status" className="text-small text-muted-foreground">
+              {isPending ? "" : edited ? "Unsaved changes" : state.error ? "Not saved. See the message at the top." : ""}
+            </p>
             <Button type="submit" variant="brand" disabled={isPending}>
               {isPending ? "Saving…" : "Save setup"}
             </Button>

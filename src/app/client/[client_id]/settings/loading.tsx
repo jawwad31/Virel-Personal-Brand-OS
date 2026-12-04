@@ -1,14 +1,13 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
 
-const TABS = ["Business context", "Documents"];
+const TABS = ["Business & Profile setup"];
 
 export default function SettingsLoading() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Manage this Account's content context, reference documents, and user access."
       />
       <div className="flex flex-wrap items-center gap-x-6 border-b border-border-subtle">
         {TABS.map((tab, index) => (
