@@ -1,6 +1,19 @@
 # Current handoff
 
-Updated: 2026-12-03
+Updated: 2026-12-04
+
+## UI/UX refinement project (added 2026-12-04 by Claude Code)
+
+- Record: [`docs/ux/UX-HANDOVER.md`](../ux/UX-HANDOVER.md). Read it before changing any screen; it holds findings, bugs, decisions and the roadmap.
+- Phase: UX-01B (read-only audit) complete. UX-02 and all implementation wait for Jawad's approval.
+- The audit changed no application code, database record or setting.
+- Separate from the UX project: the root script `test-setup.js` (unused by the app) and its ESLint ignore line were removed in `f0c3d83`. Do not restore the file. Jawad reports the manual follow-up complete.
+- Validation: lint and production build pass on an isolated copy of the committed code; tests were not run.
+- Base: `67b01d1`. `f0c3d83` and the documentation commit after it were published to `main` on 2026-12-04. Deployment result not checked.
+- Still uncommitted and left alone: `docs/content-resource-framework-type.md`, `resources/craft/linkedin-writing-guide.md`.
+- The entries below do not cover the commits made after 2026-12-03.
+
+---
 
 - Active editor: Antigravity (Gemini), implementing the approved ColdIQ + Grokbot Research OS + Personal Brand OS upgrades on `main`.
 - **Latest completed & pushed on `main`:**
