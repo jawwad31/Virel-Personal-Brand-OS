@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CheckCircle2, Loader2, MessageSquarePlus, Sparkles } from "lucide-react";
+import { CheckCircle2, Loader2, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 
 import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,16 @@ export function AiResearchOpinionActions({
   title,
   readiness,
   hasOpinion,
+  onDelete,
+  deleting = false,
 }: {
   clientId: string;
   entryId: string;
   title: string;
   readiness: string;
   hasOpinion: boolean;
+  onDelete?: () => void;
+  deleting?: boolean;
 }) {
   const router = useRouter();
   const { startTask } = useBackgroundTasks();
@@ -167,11 +171,29 @@ export function AiResearchOpinionActions({
             type="button"
             size="sm"
             variant="outline"
-            disabled={saving}
+            disabled={saving || deleting}
             onClick={approveWithoutOpinion}
           >
             <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
             Approve without opinion
+          </Button>
+        ) : null}
+
+        {onDelete ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={saving || deleting}
+            onClick={onDelete}
+            className="border-danger/30 text-danger-strong hover:bg-danger/10"
+          >
+            {deleting ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
+            )}
+            Delete
           </Button>
         ) : null}
       </div>

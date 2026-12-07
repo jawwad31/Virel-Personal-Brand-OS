@@ -7,6 +7,7 @@ import {
   archiveContentBankEntry,
   deleteContentBankExperience,
   deleteContentBankResource,
+  bulkDeleteContentBankEntries,
   loadContentBankUsage,
 } from "./service";
 import type { CreateContentBankEntryInput, UpdateContentBankEntryInput } from "./schemas";
@@ -77,6 +78,30 @@ export async function deleteContentBankExperienceAction(
   return result.ok
     ? { ok: true as const, error: null }
     : { ok: false as const, error: result.message };
+}
+
+export async function bulkDeleteContentBankEntriesAction(
+  clientId: string,
+  items: Array<{ id: string; sourceType: "founder_experience" | "content_resource" }>,
+) {
+  const result = await bulkDeleteContentBankEntries(clientId, items);
+  if (!result.ok) {
+    return {
+      ok: false as const,
+      deletedCount: 0,
+      failedCount: items.length,
+      error: result.message,
+    };
+  }
+  return {
+    ok: true as const,
+    deletedCount: result.data.deletedCount,
+    failedCount: result.data.failed.length,
+    error:
+      result.data.failed.length > 0
+        ? `${result.data.failed.length} ${result.data.failed.length === 1 ? "entry" : "entries"} could not be deleted.`
+        : null,
+  };
 }
 
 export async function loadContentBankUsageAction(

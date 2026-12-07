@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, BookOpen, CalendarPlus, ChevronDown, FileText, FilePenLine, Lightbulb, Mail, Pencil, Plus, RefreshCw, Search, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
+import { Archive, BookOpen, CalendarPlus, ChevronDown, FileText, FilePenLine, Lightbulb, Loader2, Mail, Pencil, Plus, RefreshCw, Search, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
 
+import { useBackgroundTasks } from "@/components/shared/background-tasks-provider";
 import { Badge } from "@/components/ui/badge";
 import { DestructiveConfirmDialog } from "@/components/shared/destructive-confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import {
   CONTENT_BANK_CATEGORIES, CONTENT_BANK_CATEGORY_LABELS, CONTENT_BANK_READINESS, USAGE_STATUSES, displayNotes,
   type ContentBankEntry, type SourceUsageRecord,
 } from "./schemas";
-import { toggleAllowReuseAction, archiveContentBankEntryAction, deleteContentBankExperienceAction, loadContentBankUsageAction } from "./actions";
+import { toggleAllowReuseAction, archiveContentBankEntryAction, deleteContentBankExperienceAction, bulkDeleteContentBankEntriesAction, loadContentBankUsageAction } from "./actions";
 import { ContentBankEntryForm } from "./content-bank-entry-form";
 import { AiResearchOpinionActions } from "./ai-research-opinion-panel";
 import { AddToCalendarDialog, type CalendarEntryChoice } from "@/features/calendar/add-to-calendar-dialog";
@@ -104,6 +105,7 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
   clientId: string; role: EffectiveClientRole; permissions: ClientPermission[]; entries: ContentBankEntry[];
 }) {
   const router = useRouter();
+  const { startTask } = useBackgroundTasks();
   const [selectedType, setSelectedType] = useState<TypeTab>("all");
   const [selectedReadiness, setSelectedReadiness] = useState("active");
   const [selectedUsage, setSelectedUsage] = useState("all");
@@ -114,6 +116,9 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
   const [archiveTarget, setArchiveTarget] = useState<ContentBankEntry | null>(null);
   const [editor, setEditor] = useState<ContentBankEntry | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContentBankEntry | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [calendarEntry, setCalendarEntry] = useState<CalendarEntryChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -178,6 +183,112 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const visibleKeys = filteredEntries.map((entry) => `${entry.sourceType}:${entry.id}`);
+  const selectedVisibleCount = visibleKeys.filter((k) => selectedKeys.has(k)).length;
+  const allVisibleSelected = visibleKeys.length > 0 && selectedVisibleCount === visibleKeys.length;
+  const selectedEntries = entries.filter((entry) =>
+    selectedKeys.has(`${entry.sourceType}:${entry.id}`),
+  );
+
+  function toggleSelectKey(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible() {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const key of visibleKeys) next.delete(key);
+      } else {
+        for (const key of visibleKeys) next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function quickDeleteEntry(entry: ContentBankEntry) {
+    if (!isAdmin || deletingKey || bulkDeleting) return;
+    const key = `${entry.sourceType}:${entry.id}`;
+    setDeletingKey(key);
+    setError(null);
+    setSuccess(null);
+    startTask({
+      id: `delete-cb-${entry.id}`,
+      title: "Deleting entry",
+      detail: entry.title.slice(0, 60),
+      run: async () => {
+        try {
+          const result = await deleteContentBankExperienceAction(
+            clientId,
+            entry.id,
+            entry.sourceType,
+          );
+          if (!result.ok) {
+            const msg = result.error ?? "Failed to delete entry.";
+            setError(msg);
+            throw new Error(msg);
+          }
+          setSelectedKeys((prev) => {
+            if (!prev.has(key)) return prev;
+            const next = new Set(prev);
+            next.delete(key);
+            return next;
+          });
+          setSuccess("Entry deleted.");
+          router.refresh();
+          return { detail: `Deleted "${entry.title.slice(0, 48)}"` };
+        } finally {
+          setDeletingKey(null);
+        }
+      },
+    });
+  }
+
+  function handleBulkDelete() {
+    if (!isAdmin || bulkDeleting || selectedEntries.length === 0) return;
+    const items = selectedEntries.map((entry) => ({
+      id: entry.id,
+      sourceType: entry.sourceType,
+    }));
+    const total = items.length;
+    setBulkDeleting(true);
+    setError(null);
+    setSuccess(null);
+    startTask({
+      id: `bulk-delete-cb-${total}`,
+      title: `Deleting ${total} Content Bank ${total === 1 ? "entry" : "entries"}`,
+      detail: "Removing selected items…",
+      run: async () => {
+        try {
+          const result = await bulkDeleteContentBankEntriesAction(clientId, items);
+          if (!result.ok) {
+            const msg = result.error ?? "Failed to delete selected entries.";
+            setError(msg);
+            throw new Error(msg);
+          }
+          setSelectedKeys(new Set());
+          if (result.error) setError(result.error);
+          if (result.deletedCount > 0) {
+            setSuccess(
+              `Deleted ${result.deletedCount} ${result.deletedCount === 1 ? "entry" : "entries"}.`,
+            );
+          }
+          router.refresh();
+          return {
+            detail: `Deleted ${result.deletedCount} of ${total} ${total === 1 ? "entry" : "entries"}`,
+          };
+        } finally {
+          setBulkDeleting(false);
+        }
+      },
+    });
+  }
+
   return <div className="flex flex-col gap-4">
     <PageHeader
       title="Content Bank"
@@ -234,9 +345,61 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
       </Button>} />
       : filteredEntries.length === 0 ? <EmptyState icon={BookOpen} title="No matching entries" description="Nothing matches this search and these filters. Archived entries are hidden unless you choose to show them."
         action={<Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button>} />
-      : <ul className="overflow-hidden rounded-card border border-border-subtle bg-white shadow-xs">
+      : <div className="flex flex-col gap-2">
+        {isAdmin ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border-subtle bg-soft-white px-3 py-2">
+            <label className="flex cursor-pointer items-center gap-2 text-caption font-medium text-near-black">
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={toggleSelectAllVisible}
+                disabled={bulkDeleting}
+                className="h-4 w-4 rounded border-border-grey accent-link"
+              />
+              <span>
+                {allVisibleSelected
+                  ? `All ${filteredEntries.length} visible selected`
+                  : `Select all visible (${filteredEntries.length})`}
+              </span>
+            </label>
+            {selectedEntries.length > 0 ? (
+              <div className="flex items-center gap-2">
+                <span className="text-caption font-medium text-muted-foreground">
+                  {selectedEntries.length} selected
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={bulkDeleting}
+                  onClick={() => setSelectedKeys(new Set())}
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkDeleting}
+                  onClick={handleBulkDelete}
+                  className="border-danger/40 text-danger-strong hover:bg-danger/10"
+                >
+                  {bulkDeleting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  Delete selected ({selectedEntries.length})
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <ul className="overflow-hidden rounded-card border border-border-subtle bg-white shadow-xs">
         {filteredEntries.map((entry) => {
           const key = `${entry.sourceType}:${entry.id}`;
+          const isSelected = selectedKeys.has(key);
+          const isDeletingThis = deletingKey === key;
           const type = entryType(entry);
           const TypeIcon = TYPE_ICONS[type];
           const isResource = entry.sourceType === "content_resource";
@@ -253,10 +416,11 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
             typeLabel: isResource ? "Resource" : entry.entryType === "trend_reaction" ? "AI Research" : "Experience",
             reuseLabel: entry.allowReuse ? "Reusable" : "Single-use",
           };
-          const busy = isPending || editor !== null;
+          const busy = isPending || editor !== null || bulkDeleting || isDeletingThis;
           // Resource management is admin-only: those items are hidden for everyone else.
           const resourceHidden = isResource && !isAdmin;
           const editReason = editable ? null : cannotReason("change this entry", [entry.entryType === "trend_reaction" ? "research_contribute" : "founder_experience_manage"]);
+          const showAiResearchBar = type === "trend" && editable && entry.readiness !== "archived";
           const menuItems: ActionMenuItem[] = [
             ...(calendarEligibility.eligible ? [{ label: "Add to Calendar", icon: CalendarPlus, onSelect: () => setCalendarEntry(calendarChoice), disabledReason: calendarReason }] : []),
             { label: expanded ? "Hide details" : "View details", icon: ChevronDown, onSelect: () => toggleDetails(key) },
@@ -271,9 +435,21 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
             canManageIdeas && !calendarEligibility.eligible && (!canCreatePost || calendarEligibility.message !== postEligibility.message) ? `Add to Calendar unavailable: ${calendarEligibility.message}` : null,
           ].filter(Boolean);
           const showCreatePost = !canCreatePost || postEligibility.eligible;
-          return <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 border-t border-border-subtle px-4 py-3 first:border-t-0 sm:grid-cols-[32px_minmax(0,1fr)_auto] sm:items-center sm:px-5">
-            <div aria-hidden="true" className="hidden h-8 w-8 items-center justify-center rounded-lg bg-accent-primary-soft text-link sm:flex">
-              <TypeIcon className="h-4 w-4" />
+          return <li key={key} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 border-t border-border-subtle px-4 py-3 first:border-t-0 sm:items-center sm:px-5 ${isSelected ? "bg-accent-primary-soft/40" : ""}`}>
+            <div className="flex items-center gap-2.5 pt-0.5 sm:pt-0">
+              {isAdmin ? (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${entry.title}`}
+                  checked={isSelected}
+                  disabled={bulkDeleting || isDeletingThis}
+                  onChange={() => toggleSelectKey(key)}
+                  className="h-4 w-4 rounded border-border-grey accent-link"
+                />
+              ) : null}
+              <div aria-hidden="true" className="hidden h-8 w-8 items-center justify-center rounded-lg bg-accent-primary-soft text-link sm:flex">
+                <TypeIcon className="h-4 w-4" />
+              </div>
             </div>
             <div className="flex min-w-0 flex-col gap-1">
               <button type="button" aria-expanded={expanded} onClick={() => toggleDetails(key)} className="rounded-control text-left text-small font-medium text-near-black hover:underline">
@@ -299,15 +475,35 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
               </Button> : postEligibility.eligible ? <Link href={createPostHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 <FilePenLine className="h-4 w-4" /> Create post
               </Link> : null}
+              {isAdmin && !showAiResearchBar ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  aria-label={`Delete ${entry.title}`}
+                  onClick={() => quickDeleteEntry(entry)}
+                  className="border-danger/30 text-danger-strong hover:bg-danger/10"
+                >
+                  {isDeletingThis ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  <span className="hidden sm:inline">Delete</span>
+                </Button>
+              ) : null}
               <ActionMenu label={`More actions for ${entry.title}`} items={menuItems} />
             </div>
-            {type === "trend" && editable && entry.readiness !== "archived" ? (
+            {showAiResearchBar ? (
               <AiResearchOpinionActions
                 clientId={clientId}
                 entryId={entry.id}
                 title={entry.title}
                 readiness={entry.readiness}
                 hasOpinion={Boolean(entry.whatWasLearned && entry.whatWasLearned.trim().length > 0)}
+                onDelete={isAdmin ? () => quickDeleteEntry(entry) : undefined}
+                deleting={isDeletingThis}
               />
             ) : null}
             {expanded ? <div className="col-span-full flex flex-col gap-3 rounded-control bg-surface-sunken p-4">
@@ -350,7 +546,8 @@ export function ContentBankPanel({ clientId, role, permissions, entries }: {
             </div> : null}
           </li>;
         })}
-      </ul>}
+      </ul>
+      </div>}
     <AddToCalendarDialog clientId={clientId} entry={calendarEntry} onClose={() => setCalendarEntry(null)} />
     <DestructiveConfirmDialog
       open={archiveTarget !== null}

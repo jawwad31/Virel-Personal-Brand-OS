@@ -395,3 +395,39 @@ export async function deleteContentBankResource(
   revalidatePath(`/client/${ids.data.clientId}/dashboard`);
   return { ok: true, data: undefined };
 }
+
+export async function bulkDeleteContentBankEntries(
+  clientId: string,
+  items: Array<{ id: string; sourceType: ContentBankEntry["sourceType"] }>,
+): Promise<
+  | {
+      ok: true;
+      data: { deletedCount: number; failed: Array<{ id: string; message: string }> };
+    }
+  | { ok: false; code: string; message: string }
+> {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Select at least one entry to delete." };
+  }
+  if (items.length > 100) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "You can delete up to 100 entries at a time." };
+  }
+
+  let deletedCount = 0;
+  const failed: Array<{ id: string; message: string }> = [];
+
+  for (const item of items) {
+    const result =
+      item.sourceType === "content_resource"
+        ? await deleteContentBankResource(clientId, item.id)
+        : await deleteContentBankExperience(clientId, item.id, { force: true });
+
+    if (result.ok) {
+      deletedCount += 1;
+    } else {
+      failed.push({ id: item.id, message: result.message });
+    }
+  }
+
+  return { ok: true, data: { deletedCount, failed } };
+}
