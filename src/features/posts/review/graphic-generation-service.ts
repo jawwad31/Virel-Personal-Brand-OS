@@ -19,7 +19,8 @@ import { writeLlmLog } from "@/lib/llm/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerUser } from "@/lib/supabase/session";
 
-const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images/generations";
 const STORAGE_BUCKET = "post-graphics";
 const IMAGE_TIMEOUT_MS = 110_000;
 const uuidSchema = z.string().uuid();
@@ -30,7 +31,21 @@ export type GeneratedGraphicWithUrl = GeneratedGraphicRecord & {
 
 export function getDefaultImageModel(): string {
   const configured = getLlmModel("image");
-  return configured !== "unconfigured" ? configured : "openai/gpt-5.4-image-2";
+  return configured !== "unconfigured" ? configured : "openai/gpt-image-2.6-flare";
+}
+
+function prefersImagesEndpoint(model: string): boolean {
+  const lower = model.toLowerCase();
+  return (
+    lower.includes("gpt-image") ||
+    lower.includes("flux") ||
+    lower.includes("imagen") ||
+    lower.includes("dall-e") ||
+    lower.includes("ideogram") ||
+    lower.includes("recraft") ||
+    lower.includes("seedream") ||
+    lower.includes("stable-diffusion")
+  );
 }
 
 function extensionForMime(mimeType: string): string {
@@ -51,47 +66,62 @@ function parseDataUrl(url: string): { mimeType: string; bytes: Buffer } | null {
 async function extractImageFromOpenRouterResponse(
   body: Record<string, unknown>,
 ): Promise<{ mimeType: string; bytes: Buffer } | null> {
-  const choices = Array.isArray(body.choices) ? body.choices : [];
-  const first = choices[0] as Record<string, unknown> | undefined;
-  const message = first?.message as Record<string, unknown> | undefined;
-  if (!message) return null;
-
   const candidateUrls: string[] = [];
 
-  // Format 1: OpenRouter standard `message.images: [{ type: "image_url", image_url: { url } }]`
-  if (Array.isArray(message.images)) {
-    for (const img of message.images) {
-      if (img && typeof img === "object") {
-        const rec = img as Record<string, unknown>;
-        const imageUrlObj = rec.image_url as Record<string, unknown> | undefined;
-        if (typeof imageUrlObj?.url === "string") candidateUrls.push(imageUrlObj.url);
-        else if (typeof rec.url === "string") candidateUrls.push(rec.url);
-        else if (typeof rec.b64_json === "string") {
-          candidateUrls.push(`data:image/png;base64,${rec.b64_json}`);
+  // Format 0: OpenRouter /api/v1/images/generations (`data: [{ b64_json?, url? }]`)
+  if (Array.isArray(body.data)) {
+    for (const item of body.data) {
+      if (item && typeof item === "object") {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.b64_json === "string" && rec.b64_json.trim()) {
+          candidateUrls.push(`data:image/png;base64,${rec.b64_json.trim()}`);
+        } else if (typeof rec.url === "string" && rec.url.trim()) {
+          candidateUrls.push(rec.url.trim());
         }
       }
     }
   }
 
-  // Format 2: Multipart `message.content` array containing `{ type: "image_url", image_url: { url } }`
-  if (Array.isArray(message.content)) {
-    for (const part of message.content) {
-      if (part && typeof part === "object") {
-        const rec = part as Record<string, unknown>;
-        const imageUrlObj = rec.image_url as Record<string, unknown> | undefined;
-        if (typeof imageUrlObj?.url === "string") candidateUrls.push(imageUrlObj.url);
-        else if (typeof rec.url === "string" && rec.type === "image") candidateUrls.push(rec.url);
+  const choices = Array.isArray(body.choices) ? body.choices : [];
+  const first = choices[0] as Record<string, unknown> | undefined;
+  const message = first?.message as Record<string, unknown> | undefined;
+
+  if (message) {
+    // Format 1: OpenRouter standard `message.images: [{ type: "image_url", image_url: { url } }]`
+    if (Array.isArray(message.images)) {
+      for (const img of message.images) {
+        if (img && typeof img === "object") {
+          const rec = img as Record<string, unknown>;
+          const imageUrlObj = rec.image_url as Record<string, unknown> | undefined;
+          if (typeof imageUrlObj?.url === "string") candidateUrls.push(imageUrlObj.url);
+          else if (typeof rec.url === "string") candidateUrls.push(rec.url);
+          else if (typeof rec.b64_json === "string") {
+            candidateUrls.push(`data:image/png;base64,${rec.b64_json}`);
+          }
+        }
       }
     }
-  }
 
-  // Format 3: String `message.content` containing an inline data URL or markdown image URL
-  if (typeof message.content === "string") {
-    const dataMatch = /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/.exec(message.content);
-    if (dataMatch) candidateUrls.push(dataMatch[0]);
-    else {
-      const mdMatch = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/.exec(message.content);
-      if (mdMatch?.[1]) candidateUrls.push(mdMatch[1]);
+    // Format 2: Multipart `message.content` array containing `{ type: "image_url", image_url: { url } }`
+    if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (part && typeof part === "object") {
+          const rec = part as Record<string, unknown>;
+          const imageUrlObj = rec.image_url as Record<string, unknown> | undefined;
+          if (typeof imageUrlObj?.url === "string") candidateUrls.push(imageUrlObj.url);
+          else if (typeof rec.url === "string" && rec.type === "image") candidateUrls.push(rec.url);
+        }
+      }
+    }
+
+    // Format 3: String `message.content` containing an inline data URL or markdown image URL
+    if (typeof message.content === "string") {
+      const dataMatch = /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/.exec(message.content);
+      if (dataMatch) candidateUrls.push(dataMatch[0]);
+      else {
+        const mdMatch = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/.exec(message.content);
+        if (mdMatch?.[1]) candidateUrls.push(mdMatch[1]);
+      }
     }
   }
 
@@ -242,19 +272,45 @@ export async function generatePostGraphic(
   const timer = setTimeout(() => controller.abort(), IMAGE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        modalities: ["image", "text"],
-        messages: [{ role: "user", content: finalPrompt }],
-      }),
-    });
+    const headers = {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    };
+
+    const callImagesEndpoint = () =>
+      fetch(OPENROUTER_IMAGES_URL, {
+        method: "POST",
+        signal: controller.signal,
+        headers,
+        body: JSON.stringify({
+          model,
+          prompt: finalPrompt,
+        }),
+      });
+
+    const callChatEndpoint = () =>
+      fetch(OPENROUTER_CHAT_URL, {
+        method: "POST",
+        signal: controller.signal,
+        headers,
+        body: JSON.stringify({
+          model,
+          modalities: ["image", "text"],
+          messages: [{ role: "user", content: finalPrompt }],
+        }),
+      });
+
+    const useImagesFirst = prefersImagesEndpoint(model);
+    let response = await (useImagesFirst ? callImagesEndpoint() : callChatEndpoint());
+
+    if (!response.ok && response.status === 404) {
+      const errPreview = await response.clone().text().catch(() => "");
+      if (!useImagesFirst && /\/api\/v1\/images|image generation model/i.test(errPreview)) {
+        response = await callImagesEndpoint();
+      } else if (useImagesFirst && /chat\/completions/i.test(errPreview)) {
+        response = await callChatEndpoint();
+      }
+    }
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");

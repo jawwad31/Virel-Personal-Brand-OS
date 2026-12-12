@@ -271,6 +271,7 @@ export function GraphicsGenerationCard({
               className="w-full rounded-control border border-border-grey bg-white px-2.5 py-1.5 font-mono text-caption text-near-black focus:border-link focus:outline-none"
             />
             <datalist id={`image-model-options-${postId}`}>
+              <option value="openai/gpt-image-2.6-flare">OpenAI: GPT Image 2.6 Flare</option>
               <option value="openai/gpt-5.4-image-2">OpenAI: GPT-5.4 Image 2</option>
               <option value="google/gemini-nano-banana-3">Google: Nano Banana 3</option>
               <option value="google/gemini-3-pro-image">Google: Nano Banana Pro (Gemini 3 Pro Image)</option>
