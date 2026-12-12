@@ -264,11 +264,19 @@ export function GraphicsGenerationCard({
             <input
               id={`image-model-${postId}`}
               type="text"
+              list={`image-model-options-${postId}`}
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder={defaultImageModel}
               className="w-full rounded-control border border-border-grey bg-white px-2.5 py-1.5 font-mono text-caption text-near-black focus:border-link focus:outline-none"
             />
+            <datalist id={`image-model-options-${postId}`}>
+              <option value="openai/gpt-5.4-image-2">OpenAI: GPT-5.4 Image 2</option>
+              <option value="google/gemini-nano-banana-3">Google: Nano Banana 3</option>
+              <option value="google/gemini-3-pro-image">Google: Nano Banana Pro (Gemini 3 Pro Image)</option>
+              <option value="google/gemini-3.1-flash-image">Google: Nano Banana 2 (Gemini 3.1 Flash Image)</option>
+              <option value="google/gemini-2.5-flash-image">Google: Nano Banana (Gemini 2.5 Flash Image)</option>
+            </datalist>
           </div>
           <label className="flex items-center gap-2 text-caption text-muted-foreground">
             <input

@@ -30,7 +30,7 @@ export type GeneratedGraphicWithUrl = GeneratedGraphicRecord & {
 
 export function getDefaultImageModel(): string {
   const configured = getLlmModel("image");
-  return configured !== "unconfigured" ? configured : "openai/gpt-image-2.6-flare";
+  return configured !== "unconfigured" ? configured : "openai/gpt-5.4-image-2";
 }
 
 function extensionForMime(mimeType: string): string {
@@ -258,6 +258,15 @@ export async function generatePostGraphic(
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
+      let providerMessage = "";
+      try {
+        const parsedErr = JSON.parse(errorText) as { error?: { message?: string } };
+        if (typeof parsedErr?.error?.message === "string") {
+          providerMessage = parsedErr.error.message.trim();
+        }
+      } catch {
+        // Non-JSON error body
+      }
       console.error("[generatePostGraphic] OpenRouter error", {
         status: response.status,
         model,
@@ -275,7 +284,9 @@ export async function generatePostGraphic(
       return {
         ok: false,
         code: "INTERNAL_ERROR",
-        message: `Image generation failed (${model}, HTTP ${response.status}). Check the model ID or OpenRouter credits.`,
+        message: providerMessage
+          ? `Image generation failed (${model}, HTTP ${response.status}): ${providerMessage}`
+          : `Image generation failed (${model}, HTTP ${response.status}). Check the model ID or OpenRouter credits.`,
       };
     }
 
