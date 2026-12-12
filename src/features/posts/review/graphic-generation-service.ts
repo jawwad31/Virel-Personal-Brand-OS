@@ -16,6 +16,9 @@ import {
 import { writeAuditLog } from "@/lib/audit/log";
 import { getLlmConfig, getLlmModel } from "@/lib/llm/config";
 import { writeLlmLog } from "@/lib/llm/log";
+import { getOpenRouterConfig, requestStructuredCompletion } from "@/lib/openrouter/client";
+import { getActiveVisualReferenceStyles } from "@/features/visual-references/service";
+import { visualDesignSystemSchema } from "@/features/setup/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getServerUser } from "@/lib/supabase/session";
 
@@ -466,4 +469,216 @@ export async function generatePostGraphic(
   } finally {
     clearTimeout(timer);
   }
+}
+
+const GRAPHIC_BRIEF_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    visualFormat: { type: "string", enum: ["single_image", "carousel", "gif"] },
+    formatRationale: { type: "string" },
+    visualType: { type: "string" },
+    dimensions: { type: "string" },
+    scene: { type: "string" },
+    background: { type: "string" },
+    typography: { type: "string" },
+    elements: { type: "array", items: { type: "string" } },
+    palette: { type: "string" },
+    prompt: { type: "string" },
+    carouselSlides: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          slideNumber: { type: "integer" },
+          slideTitle: { type: "string" },
+          prompt: { type: "string" },
+        },
+        required: ["slideNumber", "slideTitle", "prompt"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [
+    "visualFormat",
+    "formatRationale",
+    "visualType",
+    "dimensions",
+    "scene",
+    "background",
+    "typography",
+    "elements",
+    "palette",
+    "prompt",
+    "carouselSlides",
+  ],
+  additionalProperties: false,
+} as const;
+
+export async function regeneratePostGraphicBrief(
+  clientId: string,
+  postId: string,
+  targetFormat: VisualFormat,
+): Promise<
+  | { ok: true; data: { brief: GraphicDesignBrief } }
+  | {
+      ok: false;
+      code:
+        | "AUTH_REQUIRED"
+        | "FORBIDDEN"
+        | "NOT_FOUND"
+        | "VALIDATION_ERROR"
+        | "NOT_CONFIGURED"
+        | "INTERNAL_ERROR";
+      message: string;
+    }
+> {
+  const { user } = await getServerUser();
+  if (!user) return { ok: false, code: "AUTH_REQUIRED", message: "You must be signed in." };
+  if (!uuidSchema.safeParse(clientId).success || !uuidSchema.safeParse(postId).success) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Invalid request." };
+  }
+  const access = await getCurrentUserAccessForClient(user.id, clientId);
+  if (
+    !access ||
+    (!canRoleDraftPosts(access.role, access.permissions) &&
+      !canRoleReviewPosts(access.role, access.permissions))
+  ) {
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "You do not have permission to update graphic prompts for this workspace.",
+    };
+  }
+
+  const config = getOpenRouterConfig("LLM_CONTENT_MODEL");
+  if (!config) {
+    return {
+      ok: false,
+      code: "NOT_CONFIGURED",
+      message: "Content LLM is not configured.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const [{ data: post }, { data: clientRow }, visualReferences] = await Promise.all([
+    admin
+      .from("posts")
+      .select("id, final_post, qa_result")
+      .eq("id", postId)
+      .eq("client_id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<{ id: string; final_post: string; qa_result: unknown }>(),
+    admin
+      .from("clients")
+      .select("visual_design_system")
+      .eq("id", clientId)
+      .is("deleted_at", null)
+      .maybeSingle<{ visual_design_system?: unknown }>(),
+    getActiveVisualReferenceStyles(admin, clientId),
+  ]);
+
+  if (!post) {
+    return { ok: false, code: "NOT_FOUND", message: "Post not found." };
+  }
+
+  const parsedDesign = visualDesignSystemSchema.safeParse(clientRow?.visual_design_system ?? {});
+  const designSystem = parsedDesign.success ? parsedDesign.data : null;
+
+  const formatInstruction =
+    targetFormat === "carousel"
+      ? "TARGET FORMAT: carousel. You MUST set visualFormat='carousel', dimensions='1080 × 1350 px (4:5 portrait) per slide', and populate carouselSlides with 7 to 10 slides (Slide 1 Cover -> Slides 2..N-1 Core Steps/Insights -> Final Slide Recap/CTA). EVERY slide in carouselSlides MUST have a complete, detailed, standalone, ready-to-paste image generation prompt sharing the exact same visual system, background atmosphere, typography, and brand hex codes. Also put Slide 1 Cover's complete prompt in `prompt`."
+      : targetFormat === "gif"
+        ? "TARGET FORMAT: gif. You MUST set visualFormat='gif', carouselSlides=[], and write one complete, detailed, ready-to-paste looping animated GIF prompt describing the start state, motion transition, end state, and smooth loop."
+        : "TARGET FORMAT: single_image. You MUST set visualFormat='single_image', carouselSlides=[], and write one complete, detailed, ready-to-paste single-image prompt.";
+
+  const systemPrompt = [
+    "You are a senior LinkedIn creative director producing a ready-to-paste Graphic Design Brief for an already-written LinkedIn post.",
+    formatInstruction,
+    visualReferences.length > 0
+      ? "VISUAL STYLE PRECEDENCE: Take brand color hex codes, font family names, and no-logo/no-watermark rules from `visual_design_system`, BUT let the best-fitting card in `visual_reference_library` override any 'flat white' or 'minimalist' defaults. Replicate its 3D glossy hero objects, atmospheric vertical gradients, frosted-glass floating callout pills, or dimensional stepped columns in the workspace's brand palette."
+      : "Apply the workspace's `visual_design_system` (exact brand hex codes, typography, avoid rules).",
+    "HARD RULES: Never use generic heading + bullet-list + footer cards. Never stamp 'HYPOTHETICAL' or 'ILLUSTRATIVE' onto any graphic. Never invent unverified client KPI metrics. Return strict JSON only.",
+  ].join("\n\n");
+
+  const completion = await requestStructuredCompletion(
+    config,
+    [
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: JSON.stringify({
+          target_format: targetFormat,
+          linkedin_post: post.final_post,
+          ...(designSystem ? { visual_design_system: designSystem } : {}),
+          ...(visualReferences.length > 0
+            ? { visual_reference_library: visualReferences }
+            : {}),
+        }),
+      },
+    ],
+    graphicDesignBriefSchema,
+    GRAPHIC_BRIEF_JSON_SCHEMA,
+    "graphic-brief-switch-v1",
+    { timeoutMs: 90_000, maxTokens: 6_500, temperature: 0.35 },
+    clientId,
+    user.id,
+    "post_graphic_brief_switch",
+  );
+
+  if (!completion.ok) {
+    console.error("[regeneratePostGraphicBrief] LLM error", {
+      errorType: completion.errorType,
+      targetFormat,
+    });
+    return {
+      ok: false,
+      code: "INTERNAL_ERROR",
+      message: "Could not regenerate the graphic prompt right now. Please try again.",
+    };
+  }
+
+  const nextBrief: GraphicDesignBrief = {
+    ...completion.data,
+    visualFormat: targetFormat,
+    carouselSlides:
+      targetFormat === "carousel" ? completion.data.carouselSlides ?? [] : [],
+  };
+
+  const qaObj =
+    post.qa_result && typeof post.qa_result === "object" && !Array.isArray(post.qa_result)
+      ? (post.qa_result as Record<string, unknown>)
+      : {};
+
+  const { error: updateError } = await admin
+    .from("posts")
+    .update({
+      qa_result: {
+        ...qaObj,
+        graphicDesignBrief: nextBrief,
+      },
+    })
+    .eq("id", postId)
+    .eq("client_id", clientId);
+
+  if (updateError) {
+    console.error("[regeneratePostGraphicBrief] DB update failed", updateError);
+    return {
+      ok: false,
+      code: "INTERNAL_ERROR",
+      message: "Generated the new prompt, but could not save it to the post.",
+    };
+  }
+
+  await writeAuditLog({
+    clientId,
+    userId: user.id,
+    action: "post_graphic_format_switched",
+    entityType: "post",
+    entityId: postId,
+    metadata: { targetFormat, slideCount: nextBrief.carouselSlides?.length ?? 0 },
+  });
+
+  revalidatePath(`/client/${clientId}/posts/${postId}/review`);
+
+  return { ok: true, data: { brief: nextBrief } };
 }

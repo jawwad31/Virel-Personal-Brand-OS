@@ -30,12 +30,32 @@ const FORMAT_LABELS: Record<VisualFormat, string> = {
   gif: "Animated GIF",
 };
 
+function inferVisualFormat(brief?: GraphicDesignBrief | null): VisualFormat {
+  if (!brief) return "single_image";
+  if (brief.visualFormat) return brief.visualFormat;
+  if (brief.carouselSlides && brief.carouselSlides.length > 0) return "carousel";
+  if (/\b(carousel|slides?)\b/i.test(brief.visualType) || /\b\d+\s*slides?\b/i.test(brief.dimensions)) {
+    return "carousel";
+  }
+  if (/\b(gif|animated|animation|loop)\b/i.test(brief.visualType)) {
+    return "gif";
+  }
+  return "single_image";
+}
+
+function buildSlidePromptMap(brief?: GraphicDesignBrief | null): Record<number, string> {
+  const map: Record<number, string> = {};
+  for (const s of brief?.carouselSlides ?? []) {
+    map[s.slideNumber] = s.prompt;
+  }
+  return map;
+}
+
 export function GraphicsGenerationCard({
   clientId,
   postId,
   brief,
   initialGraphics,
-  defaultImageModel,
   canGenerate,
   canRedraft,
 }: {
@@ -43,37 +63,30 @@ export function GraphicsGenerationCard({
   postId: string;
   brief?: GraphicDesignBrief | null;
   initialGraphics: GeneratedGraphicWithUrl[];
-  defaultImageModel: string;
+  defaultImageModel?: string;
   canGenerate: boolean;
   canRedraft: boolean;
 }) {
   const router = useRouter();
   const { startTask } = useBackgroundTasks();
 
-  const currentFormat: VisualFormat =
-    brief?.visualFormat ??
-    (brief?.carouselSlides && brief.carouselSlides.length > 0 ? "carousel" : "single_image");
-
+  const [activeBrief, setActiveBrief] = useState<GraphicDesignBrief | null>(brief ?? null);
   const [promptText, setPromptText] = useState(brief?.prompt ?? "");
-  const [slidePrompts, setSlidePrompts] = useState<Record<number, string>>(() => {
-    const map: Record<number, string> = {};
-    for (const s of brief?.carouselSlides ?? []) {
-      map[s.slideNumber] = s.prompt;
-    }
-    return map;
-  });
-  const [model, setModel] = useState(defaultImageModel);
-  const [includeVisualDirection, setIncludeVisualDirection] = useState(false);
+  const [slidePrompts, setSlidePrompts] = useState<Record<number, string>>(() =>
+    buildSlidePromptMap(brief),
+  );
   const [graphics, setGraphics] = useState<GeneratedGraphicWithUrl[]>(initialGraphics);
   const [generatingKey, setGeneratingKey] = useState<string | null>(null);
   const [switchingFormat, setSwitchingFormat] = useState<VisualFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!brief) return null;
+  if (!activeBrief) return null;
 
-  const slides = brief.carouselSlides ?? [];
+  const currentFormat = inferVisualFormat(activeBrief);
+  const slides = activeBrief.carouselSlides ?? [];
+  const needsSlideBreakdown = currentFormat === "carousel" && slides.length === 0;
 
-  async function handleGenerate(options: { prompt: string; slideNumber?: number | null }) {
+  function handleGenerate(options: { prompt: string; slideNumber?: number | null }) {
     const cleanPrompt = options.prompt.trim();
     if (!cleanPrompt || generatingKey) return;
 
@@ -86,7 +99,7 @@ export function GraphicsGenerationCard({
       title: options.slideNumber
         ? `Generating Carousel Slide ${options.slideNumber}`
         : "Generating graphic",
-      detail: `Model: ${model.trim() || defaultImageModel}`,
+      detail: "Creating graphic from prompt…",
       run: async () => {
         try {
           const response = await fetch(`/api/client/${clientId}/posts/${postId}/graphics`, {
@@ -94,8 +107,7 @@ export function GraphicsGenerationCard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               prompt: cleanPrompt,
-              model: model.trim() || defaultImageModel,
-              includeVisualDirection,
+              includeVisualDirection: false,
               slideNumber: options.slideNumber ?? null,
               visualFormat: currentFormat,
             }),
@@ -118,8 +130,8 @@ export function GraphicsGenerationCard({
           router.refresh();
           return {
             detail: options.slideNumber
-              ? `Slide ${options.slideNumber} generated with ${json.data.graphic.model}`
-              : `Generated with ${json.data.graphic.model}`,
+              ? `Slide ${options.slideNumber} generated`
+              : "Graphic generated",
           };
         } finally {
           setGeneratingKey(null);
@@ -128,31 +140,31 @@ export function GraphicsGenerationCard({
     });
   }
 
-  async function handleSwitchFormat(targetFormat: VisualFormat) {
-    if (!canRedraft || switchingFormat || targetFormat === currentFormat) return;
+  function handleSwitchFormat(targetFormat: VisualFormat) {
+    if (!canRedraft || switchingFormat) return;
+    if (targetFormat === currentFormat && !(targetFormat === "carousel" && slides.length === 0)) {
+      return;
+    }
+
     setSwitchingFormat(targetFormat);
     setError(null);
-
-    const instruction =
-      targetFormat === "carousel"
-        ? "Switch graphic format to carousel: keep the core post message and generate a detailed 8-10 slide carousel in graphic_design_brief.carouselSlides (one complete, detailed, ready-to-paste image prompt for every single slide sharing one cohesive visual system)."
-        : targetFormat === "gif"
-          ? "Switch graphic format to gif: keep the post copy aligned and generate a detailed looping animated GIF prompt in graphic_design_brief with visualFormat='gif'."
-          : "Switch graphic format to single_image: keep the post copy aligned and generate one high-impact single-image prompt in graphic_design_brief with visualFormat='single_image'.";
 
     startTask({
       id: `switch-visual-${postId}-${targetFormat}`,
       title: `Switching visual to ${FORMAT_LABELS[targetFormat]}`,
-      detail: "Regenerating post & visual prompts…",
+      detail:
+        targetFormat === "carousel"
+          ? "Generating slide-by-slide carousel prompts…"
+          : `Generating ${FORMAT_LABELS[targetFormat].toLowerCase()} prompt…`,
       run: async () => {
         try {
-          const response = await fetch(`/api/client/${clientId}/posts/${postId}/redraft`, {
+          const response = await fetch(`/api/client/${clientId}/posts/${postId}/graphics/brief`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ editNote: instruction }),
+            body: JSON.stringify({ targetFormat }),
           });
           const json = (await response.json().catch(() => null)) as
-            | { ok: true }
+            | { ok: true; data: { brief: GraphicDesignBrief } }
             | { ok: false; error?: { message?: string } }
             | null;
 
@@ -165,8 +177,17 @@ export function GraphicsGenerationCard({
             throw new Error(msg);
           }
 
+          const nextBrief = json.data.brief;
+          setActiveBrief(nextBrief);
+          setPromptText(nextBrief.prompt);
+          setSlidePrompts(buildSlidePromptMap(nextBrief));
           router.refresh();
-          return { detail: `Updated visual format to ${FORMAT_LABELS[targetFormat]}` };
+          return {
+            detail:
+              targetFormat === "carousel" && nextBrief.carouselSlides?.length
+                ? `Generated ${nextBrief.carouselSlides.length} slide prompts`
+                : `Switched to ${FORMAT_LABELS[targetFormat]}`,
+          };
         } finally {
           setSwitchingFormat(null);
         }
@@ -184,32 +205,31 @@ export function GraphicsGenerationCard({
         <CopyPromptButton text={promptText} label="Copy prompt" />
       </div>
 
-      {/* Format recommendation & override bar */}
+      {/* Format recommendation & switcher */}
       <div className="flex flex-col gap-2 rounded-control border border-border-subtle bg-soft-white p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="success">
-              <Sparkles className="mr-1 h-3 w-3" />
-              AI suggests: {FORMAT_LABELS[currentFormat]}
-            </Badge>
-            <Badge variant="outline">{brief.visualType}</Badge>
-            <Badge variant="neutral">{brief.dimensions}</Badge>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="success">
+            <Sparkles className="mr-1 h-3 w-3" />
+            AI suggests: {FORMAT_LABELS[currentFormat]}
+          </Badge>
+          <Badge variant="outline">{activeBrief.visualType}</Badge>
+          <Badge variant="neutral">{activeBrief.dimensions}</Badge>
         </div>
-        {brief.formatRationale ? (
-          <p className="text-caption text-muted-foreground">{brief.formatRationale}</p>
+        {activeBrief.formatRationale ? (
+          <p className="text-caption text-muted-foreground">{activeBrief.formatRationale}</p>
         ) : null}
         {canRedraft ? (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-caption font-medium text-muted-foreground">Switch format:</span>
             {(["single_image", "carousel", "gif"] as const).map((fmt) => {
               const active = fmt === currentFormat;
+              const allowClick = !active || (fmt === "carousel" && needsSlideBreakdown);
               const Icon = fmt === "carousel" ? Layers : fmt === "gif" ? Film : ImageIcon;
               return (
                 <button
                   key={fmt}
                   type="button"
-                  disabled={active || switchingFormat !== null}
+                  disabled={!allowClick || switchingFormat !== null}
                   onClick={() => handleSwitchFormat(fmt)}
                   className={`inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-caption font-medium transition ${
                     active
@@ -226,6 +246,24 @@ export function GraphicsGenerationCard({
                 </button>
               );
             })}
+          </div>
+        ) : null}
+        {needsSlideBreakdown && canRedraft ? (
+          <div className="pt-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={switchingFormat !== null}
+              onClick={() => handleSwitchFormat("carousel")}
+            >
+              {switchingFormat === "carousel" ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Layers className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Generate slide-by-slide prompts
+            </Button>
           </div>
         ) : null}
       </div>
@@ -251,64 +289,28 @@ export function GraphicsGenerationCard({
         />
       </div>
 
-      {/* Model selector & Generate button */}
+      {/* Generate button */}
       {canGenerate ? (
-        <div className="flex flex-col gap-2.5 rounded-control border border-border-grey bg-soft-white p-3">
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor={`image-model-${postId}`}
-              className="text-caption font-medium text-muted-foreground"
-            >
-              OpenRouter image model
-            </label>
-            <input
-              id={`image-model-${postId}`}
-              type="text"
-              list={`image-model-options-${postId}`}
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder={defaultImageModel}
-              className="w-full rounded-control border border-border-grey bg-white px-2.5 py-1.5 font-mono text-caption text-near-black focus:border-link focus:outline-none"
-            />
-            <datalist id={`image-model-options-${postId}`}>
-              <option value="openai/gpt-image-2.6-flare">OpenAI: GPT Image 2.6 Flare</option>
-              <option value="openai/gpt-5.4-image-2">OpenAI: GPT-5.4 Image 2</option>
-              <option value="google/gemini-nano-banana-3">Google: Nano Banana 3</option>
-              <option value="google/gemini-3-pro-image">Google: Nano Banana Pro (Gemini 3 Pro Image)</option>
-              <option value="google/gemini-3.1-flash-image">Google: Nano Banana 2 (Gemini 3.1 Flash Image)</option>
-              <option value="google/gemini-2.5-flash-image">Google: Nano Banana (Gemini 2.5 Flash Image)</option>
-            </datalist>
-          </div>
-          <label className="flex items-center gap-2 text-caption text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={includeVisualDirection}
-              onChange={(e) => setIncludeVisualDirection(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-border-grey"
-            />
-            Also append visual direction breakdown (off = sends prompt only)
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="brand"
-              size="sm"
-              disabled={!promptText.trim() || generatingKey !== null}
-              onClick={() =>
-                handleGenerate({
-                  prompt: promptText,
-                  slideNumber: currentFormat === "carousel" ? 1 : null,
-                })
-              }
-            >
-              {generatingKey === "main" || generatingKey === "slide-1" ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              {currentFormat === "carousel" ? "Generate Cover Slide" : "Generate Graphic"}
-            </Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="brand"
+            size="sm"
+            disabled={!promptText.trim() || generatingKey !== null || switchingFormat !== null}
+            onClick={() =>
+              handleGenerate({
+                prompt: promptText,
+                slideNumber: currentFormat === "carousel" ? 1 : null,
+              })
+            }
+          >
+            {generatingKey === "main" || generatingKey === "slide-1" ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            {currentFormat === "carousel" ? "Generate Cover Slide" : "Generate Graphic"}
+          </Button>
         </div>
       ) : null}
 
@@ -321,11 +323,9 @@ export function GraphicsGenerationCard({
       {/* Carousel slide-by-slide prompts */}
       {slides.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-caption font-semibold text-near-black">
-              Carousel slide prompts ({slides.length} slides)
-            </h4>
-          </div>
+          <h4 className="text-caption font-semibold text-near-black">
+            Carousel slide prompts ({slides.length} slides)
+          </h4>
           <div className="flex flex-col gap-2">
             {slides.map((slide) => {
               const value = slidePrompts[slide.slideNumber] ?? slide.prompt;
@@ -333,6 +333,7 @@ export function GraphicsGenerationCard({
               return (
                 <details
                   key={slide.slideNumber}
+                  open={slide.slideNumber === 1}
                   className="rounded-control border border-border-grey bg-soft-white p-3"
                 >
                   <summary className="flex cursor-pointer items-center justify-between gap-2 text-small font-medium text-near-black">
@@ -387,11 +388,9 @@ export function GraphicsGenerationCard({
       {/* Generated graphics gallery */}
       {graphics.length > 0 ? (
         <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-caption font-semibold text-near-black">
-              Generated graphics ({graphics.length})
-            </h4>
-          </div>
+          <h4 className="text-caption font-semibold text-near-black">
+            Generated graphics ({graphics.length})
+          </h4>
           <div className="grid grid-cols-1 gap-3">
             {graphics.map((item) => (
               <div
@@ -412,10 +411,10 @@ export function GraphicsGenerationCard({
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-grey px-3 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline">{item.model}</Badge>
                     {item.slideNumber ? (
                       <Badge variant="neutral">Slide {item.slideNumber}</Badge>
                     ) : null}
+                    <Badge variant="outline">{item.model}</Badge>
                   </div>
                   {item.imageUrl ? (
                     <div className="flex items-center gap-2">
@@ -453,25 +452,25 @@ export function GraphicsGenerationCard({
         <dl className="mt-2 flex flex-col gap-2 text-caption text-muted-foreground">
           <div>
             <dt className="font-medium text-near-black">Scene</dt>
-            <dd>{brief.scene}</dd>
+            <dd>{activeBrief.scene}</dd>
           </div>
           <div>
             <dt className="font-medium text-near-black">Background</dt>
-            <dd>{brief.background}</dd>
+            <dd>{activeBrief.background}</dd>
           </div>
           <div>
             <dt className="font-medium text-near-black">Typography</dt>
-            <dd>{brief.typography}</dd>
+            <dd>{activeBrief.typography}</dd>
           </div>
           <div>
             <dt className="font-medium text-near-black">Palette</dt>
-            <dd>{brief.palette}</dd>
+            <dd>{activeBrief.palette}</dd>
           </div>
           <div>
             <dt className="font-medium text-near-black">Elements</dt>
             <dd>
               <ul className="mt-1 list-disc pl-4">
-                {brief.elements.map((el, i) => (
+                {activeBrief.elements.map((el, i) => (
                   <li key={i}>{el}</li>
                 ))}
               </ul>
